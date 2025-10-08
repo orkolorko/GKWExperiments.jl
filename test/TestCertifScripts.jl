@@ -159,7 +159,7 @@ end
 
     initial_log_length = length(log_snapshot)
 
-    added_workers = addprocs(1)
+    added_workers = addprocs(4)
     try
         CertifScripts._load_certification_dependencies(added_workers)
         CertifScripts._set_schur_on_workers(added_workers, schur_matrix)
