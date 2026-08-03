@@ -274,8 +274,8 @@ flush(stdout)
 # ============================================================================
 
 println("=" ^ 80)
-println("PHASE 1b: SCHUR DIRECT AT K=$K_HIGH (eigenvalues $(N_EIGS_LOW+1)-$NUM_EIGS)")
-println("  Block Schur (no ordschur) + CertifScripts for T22")
+println("PHASE 1b: SCHUR CENTER SVD AT K=$K_HIGH (eigenvalues $(N_EIGS_LOW+1)-$NUM_EIGS)")
+println("  ordschur to pos 1 (1×1 T₁₁) + single BigFloat SVD at center for T₂₂")
 println("=" ^ 80)
 println()
 flush(stdout)
@@ -299,10 +299,10 @@ else
     for j in (N_EIGS_LOW+1):NUM_EIGS
         t1 = time()
         result = try
-            certify_eigenvalue_schur_direct(
-                A_high, j; K=K_HIGH, schur_data_bf=sd_bf, circle_samples=CIRCLE_SAMPLES)
+            certify_eigenvalue_schur_center_svd(
+                A_high, j; K=K_HIGH, schur_data_bf=sd_bf)
         catch e
-            @warn "  j=$j: certify_eigenvalue_schur_direct FAILED" exception=(e, catch_backtrace())
+            @warn "  j=$j: certify_eigenvalue_schur_center_svd FAILED" exception=(e, catch_backtrace())
             nothing
         end
         dt = time() - t1

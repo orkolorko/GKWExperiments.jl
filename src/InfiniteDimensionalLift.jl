@@ -43,7 +43,8 @@ export newton_kantorovich_error
 export certify_eigenvalue_lift, verify_spectral_gap
 export DeflationCertificationResult, certify_eigenvalue_deflation, backmap_inclusion_radius
 export certify_eigenvalue_deflation_bigfloat
-export OrdschurDirectResult, certify_eigenvalue_ordschur_direct, certify_eigenvalue_schur_direct
+export OrdschurDirectResult, certify_eigenvalue_ordschur_direct, certify_eigenvalue_schur_direct,
+       certify_eigenvalue_schur_center_svd
 export deflation_truncation_error
 export TwoStageCertificationResult, reverse_transfer_resolvent_bound
 export projector_approximation_error_rigorous
@@ -1692,6 +1693,175 @@ function certify_eigenvalue_schur_direct(A_f64::BallMatrix, schur_position::Int;
         resolvent_Mr, max_res_T11, max_res_T22, T12_norm,
         α, is_certified, ε_K, K + 1, Float64(r),
         k_block, :schur_direct, timing
+    )
+end
+
+"""
+    certify_eigenvalue_schur_center_svd(A_f64::BallMatrix, schur_position::Int;
+                                        K::Int, r::Real=1.0, N::Int=5000,
+                                        circle_radius::Real=0.0,
+                                        schur_data_bf=nothing)
+
+Certify an eigenvalue via **ordschur-to-position-1 + single SVD at center** for T₂₂.
+
+This is cheaper than [`certify_eigenvalue_schur_direct`](@ref) for high-index eigenvalues
+because it replaces:
+- the CertifScripts full circle scan for T₂₂  →  a **single** BigFloat SVD at center + Weyl
+- the BigFloat SVD for T₁₁  →  the **trivial** bound R_T₁₁ = 1/r (T₁₁ = 1×1)
+
+# Algorithm
+
+1. `ordschur_ball` moves the target eigenvalue from position `schur_position` to position 1,
+   yielding a rigorous BallMatrix enclosure of the reordered Schur form:
+   - T₁₁ = 1×1 block   →  R_T₁₁ = 1 / (r - rad₁₁)  (trivial, no SVD)
+   - T₁₂ = 1×(n-1) row  →  rigorous ‖T₁₂‖₂ from BallMatrix
+   - T₂₂ = (n-1)×(n-1)  →  BigFloat SVD at center z₀=λ_j + Weyl propagation
+2. Block triangular resolvent bound: `‖R_T‖ ≤ R_T₁₁·(1 + ‖T₁₂‖·R_T₂₂) + R_T₂₂`
+3. Schur bridge: `‖R_A‖ ≤ ‖Q‖·‖R_T‖·‖Q⁻¹‖` using original `compute_schur_and_error` norms
+   (valid because ordschur is a unitary transformation in exact arithmetic; Givens
+   rounding errors are absorbed into the T BallMatrix radii by `ordschur_ball`).
+4. Small-gain check: `α = ε_K · ‖R_A‖ < 1`.
+
+# Arguments
+- `A_f64`: Float64 GKW discretization matrix as BallMatrix
+- `schur_position`: position of the target eigenvalue on the natural Schur diagonal (1-indexed)
+- `K`: discretization order (matrix is (K+1)×(K+1))
+- `r`: Hardy space radius (default 1.0)
+- `N`: splitting parameter for ε_K computation
+- `circle_radius`: certification circle radius; if 0 (default), auto-set to half-gap
+- `schur_data_bf`: pre-computed BigFloat Schur data (5-tuple from `compute_schur_and_error`);
+  if `nothing`, recomputed from `A_f64`
+
+# Returns
+[`OrdschurDirectResult`](@ref) with `certification_method = :schur_center_svd`
+"""
+function certify_eigenvalue_schur_center_svd(A_f64::BallMatrix, schur_position::Int;
+                                              K::Int, r::Real=1.0, N::Int=5000,
+                                              circle_radius::Real=0.0,
+                                              schur_data_bf=nothing)
+    t0 = time()
+
+    # Step 1: BigFloat Schur decomposition
+    if schur_data_bf === nothing
+        A_bf = float64_ball_to_bigfloat_ball(A_f64)
+        schur_data_bf = compute_schur_and_error(A_bf)
+    end
+    S_bf, _, _, norm_Z_bf, norm_Z_inv_bf = schur_data_bf
+
+    T_bf = S_bf.T
+    Q_bf = S_bf.Z
+    n = size(T_bf, 1)
+    p = schur_position
+    @assert 1 <= p <= n "schur_position $p out of range 1:$n"
+
+    T_diag = diag(T_bf)
+    λ_tgt_bf = T_diag[p]           # Complex{BigFloat}
+    λ_tgt    = ComplexF64(λ_tgt_bf)
+
+    # Step 2: Auto-set circle radius from half the spectral gap
+    if circle_radius <= 0
+        min_dist = BigFloat(Inf)
+        for i in 1:n
+            i == p && continue
+            d = abs(T_diag[i] - T_diag[p])
+            min_dist = min(min_dist, d)
+        end
+        circle_radius = Float64(min_dist) / 2.0
+        @info "auto circle radius" Float64(min_dist) circle_radius
+    end
+    circle_radius_f64 = Float64(circle_radius)
+
+    # Step 3: ordschur_ball — move eigenvalue at position p to position 1
+    # ordschur_ball tracks all Givens rounding errors in the BallMatrix radii.
+    # The original norm_Z / norm_Z_inv remain valid for the Schur bridge because
+    # ordschur is unitary in exact arithmetic (norms preserved); Givens rounding
+    # is absorbed into the T radii rather than the Q norms.
+    select = falses(n)
+    select[p] = true
+    Q_ball = BallMatrix(Q_bf)   # exact BigFloat centers, zero radii
+    T_ball = BallMatrix(T_bf)   # exact BigFloat centers, zero radii
+    T_ord  = ordschur_ball(Q_ball, T_ball, select)
+    T_ord_T = T_ord.T           # BallMatrix, rigorous enclosure of reordered Schur
+
+    @info "schur center SVD" p n circle_radius_f64
+
+    # Step 4: Extract T₁₂ (1×(n-1) row) and bound its spectral norm
+    # For a row vector, ‖T₁₂‖₂ = ‖T₁₂‖₂ (Euclidean norm).
+    # Rigorous upper bound: ‖T₁₂‖ ≤ sqrt(Σ (|mid_k| + rad_k)²)
+    T_mid = mid(T_ord_T)
+    T_rad = rad(T_ord_T)
+    T12_entries_upper = abs.(T_mid[1, 2:n]) .+ T_rad[1, 2:n]
+    T12_norm_bf = sqrt(sum(T12_entries_upper .^ 2))
+    T12_norm = _bigfloat_to_float64_upper(T12_norm_bf)
+
+    # Step 5: T₁₁ = 1×1 block. True eigenvalue satisfies |T₁₁ - λ_tgt| ≤ rad₁₁.
+    # On the circle {|z - λ_tgt| = ρ}: |z - T₁₁| ≥ ρ - rad₁₁.
+    rad_11  = Float64(T_rad[1, 1])  # tiny (BigFloat precision ≈ 10⁻¹⁵⁰)
+    denom11 = circle_radius_f64 - rad_11
+    if denom11 <= 0
+        @warn "T₁₁ radius ≥ circle radius — ordschur precision insufficient" rad_11 circle_radius_f64
+        return OrdschurDirectResult(
+            λ_tgt, Inf, Ball(λ_tgt, Inf),
+            circle_radius_f64, 1,
+            Inf, Inf, Inf, T12_norm,
+            Inf, false,
+            _arb_to_float64_upper(compute_Δ(K; N=N)), K + 1, Float64(r),
+            1, :schur_center_svd, time() - t0)
+    end
+    R_T11 = setrounding(Float64, RoundUp) do; 1.0 / denom11; end
+
+    # Step 6: T₂₂ = (n-1)×(n-1) BallMatrix. Bound σ_min(T₂₂ - z₀I) at center z₀ = λ_tgt,
+    # then propagate to the circle via Weyl: σ_min(zI-T₂₂) ≥ σ_min_center - ρ.
+    # The BallMatrix radii from ordschur_ball are included in the Miyajima certification.
+    T22_mid  = T_mid[2:n, 2:n]
+    T22_rad  = T_rad[2:n, 2:n]
+    T22_shift_mid = T22_mid .- λ_tgt_bf  # (T₂₂ - λ_j·I), BigFloat matrix
+    T22_shift_ball = BallMatrix(T22_shift_mid, T22_rad)
+
+    svdA = svd(T22_shift_mid)   # BigFloat SVD via GenericLinearAlgebra
+    sv22_result = BallArithmetic._certify_svd(
+        T22_shift_ball, svdA, BallArithmetic.MiyajimaM1(); apply_vbd=true)
+    σ22_center_ball  = sv22_result.singular_values[end]
+    σ22_center_lower_bf = BallArithmetic.mid(σ22_center_ball) - BallArithmetic.rad(σ22_center_ball)
+    σ22_center_lower = max(Float64(σ22_center_lower_bf), 0.0)
+    @info "T₂₂ center SVD" σ22_center_lower circle_radius_f64
+
+    # Weyl propagation to circle
+    σ22_on_circle = σ22_center_lower - circle_radius_f64
+
+    if σ22_on_circle <= 0
+        @warn "σ_min(T₂₂ - z₀I) - ρ ≤ 0: Weyl propagation failed" σ22_center_lower circle_radius_f64
+        max_resolvent = Inf
+        R_T22 = Inf
+    else
+        R_T22 = setrounding(Float64, RoundUp) do; 1.0 / σ22_on_circle; end
+
+        # Block triangular resolvent formula
+        max_resolvent = setrounding(Float64, RoundUp) do
+            R_T11 * (1.0 + T12_norm * R_T22) + R_T22
+        end
+    end
+
+    # Step 7: Schur similarity bridge
+    norm_Z_f64     = _ball_to_float64_upper(norm_Z_bf)
+    norm_Z_inv_f64 = _ball_to_float64_upper(norm_Z_inv_bf)
+    resolvent_Mr   = setrounding(Float64, RoundUp) do
+        norm_Z_f64 * max_resolvent * norm_Z_inv_f64
+    end
+
+    # Step 8: Small-gain check
+    ε_K          = _arb_to_float64_upper(compute_Δ(K; N=N))
+    α            = setrounding(Float64, RoundUp) do; ε_K * resolvent_Mr; end
+    is_certified = α < 1.0
+    λ_radius     = is_certified ? circle_radius_f64 : Inf
+    timing       = time() - t0
+
+    return OrdschurDirectResult(
+        λ_tgt, λ_radius, Ball(λ_tgt, λ_radius),
+        circle_radius_f64, 1,
+        resolvent_Mr, R_T11, R_T22, T12_norm,
+        α, is_certified, ε_K, K + 1, Float64(r),
+        1, :schur_center_svd, timing
     )
 end
 

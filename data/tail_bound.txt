@@ -1,0 +1,18 @@
+# Improved tail bound for spectral expansion remainder R_20(n)
+# ‖R_20(n)‖₂ ≤ ρ^{n+1} · M_∞ · ‖Q_20 · 1‖
+# K_resolvent = 64, K_projector = 256
+
+circle_center_re	0.000000000000000e+00
+circle_center_im	0.000000000000000e+00
+circle_radius	3.813708609460293e-09
+rho_eff	3.813708609460293e-09
+resolvent_Ak	3.194395210819617e+09
+M_inf	3.609783137091925e+09
+eps_K	3.602335112280608e-11
+alpha	1.150728203043652e-01
+norm_Q_N_1	3.643478732187775e-01
+prefactor	1.315216808780450e+09
+tail_projector_norm	5.015853666952892e+00
+lambda_20	-5.527542644928678e-09
+lambda_21	2.099874573991907e-09
+min_sigma	1.252838917888425e-09
