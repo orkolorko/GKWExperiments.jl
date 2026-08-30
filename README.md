@@ -1,5 +1,40 @@
 # GKWExperiments
 
+> **2026-08-30 — no numerical method changed, and the results were re-verified
+> against the published dataset.**
+>
+> The changes are to the *environment* and to housekeeping, not to the
+> mathematics:
+>
+> - `Manifest.toml` / `Project.toml`: `BallArithmetic` was pinned through a dev
+>   path (`../BallArithmetic.jl`), so the environment behind
+>   [`doi:10.7910/DVN/HKM3Y2`](https://doi.org/10.7910/DVN/HKM3Y2) could not be
+>   rebuilt from this repository — and that path no longer held the version it
+>   claimed. It is now BallArithmetic 0.3.0 from the registry, by tree hash.
+> - `scripts/full_certification_50eigs.jl`: the K=256 matrix is now rebuilt when
+>   absent instead of being read from a cache that no clone has. Same numbers —
+>   `M_inf` agrees to every printed digit either way.
+> - `.github/workflows/CI.yml`: dropped a `git clone` of BallArithmetic that was
+>   only needed while it was unregistered.
+> - `data/tail_bound_N50.txt` and the matching figure: the K=1024 versions,
+>   regenerated in February and left uncommitted, replacing weaker K=512 ones.
+> - `.paper`: metadata for tooling.
+>
+> **Verification.** The full pipeline was rerun from scratch under the new
+> environment and compared against all 11 files of the published dataset. Of the
+> nine regenerated K=1024 files, seven are byte-identical, including
+> `gkw_matrix_K1024.tsv.gz`, `gkw_schur_Q/T_K1024.tsv.gz` and
+> `gkw_eigenvectors_K1024.tsv`; each reference copy was checksum-verified against
+> the Dataverse record before comparison. All 50 eigenvalues, all 50
+> `ell_j(1)` coefficients and the 2048-bit Schur factors are bit-identical, and
+> `|ell_j(1)| > ell_radius` holds for all 50 in both runs. At K=512 the values
+> agree to ~295 significant digits. The only differences are Float64 auxiliary
+> bounds (~1e-5 relative) and rigorous radii (~1e-144 to 1e-300), both from
+> `BallMatrix` returning BigFloat balls under 0.3.0 where 0.1.1 returned Float64.
+>
+> A clean clone with no data files was also run end to end, to confirm a reader
+> can reproduce this from the repository alone.
+
 [![Stable](https://img.shields.io/badge/docs-stable-blue.svg)](https://orkolorko.github.io/GKWExperiments.jl/stable/)
 [![Dev](https://img.shields.io/badge/docs-dev-blue.svg)](https://orkolorko.github.io/GKWExperiments.jl/dev/)
 [![Build Status](https://github.com/orkolorko/GKWExperiments.jl/actions/workflows/CI.yml/badge.svg?branch=main)](https://github.com/orkolorko/GKWExperiments.jl/actions/workflows/CI.yml?query=branch%3Amain)
