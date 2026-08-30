@@ -1,0 +1,369 @@
+================================================================================
+K=512 SPECTRAL DATA: ordschur + SYLVESTER + PERTURBATION (50 eigenvalues)
+  Precision: 1024 bits (≈308 decimal digits)
+================================================================================
+Started: 2026-02-18T20:58:25.525
+  Loaded in 1.0s
+
+  Schur ||A - QTQ'||_2 ≤ 2.4763e-307
+  Orthogonality ||Q'Q-I||_2 ≤ 3.0795e-306
+
+  Total ||E|| = ||A_true - QTQ'||_2 ≤ 8.6427e-163
+    Schur residual = 2.4763e-307, input ||A_rad||_2 = 8.6427e-163
+
+First 50 eigenvalues (sorted by |λ|):
+------------------------------------------------------------
+    1: λ = +1.000000000000000e+00  |λ| = 1.0000000000e+00
+    2: λ = -3.036630028987327e-01  |λ| = 3.0366300290e-01
+    3: λ = +1.008845092931041e-01  |λ| = 1.0088450929e-01
+    4: λ = -3.549615902165985e-02  |λ| = 3.5496159022e-02
+    5: λ = +1.284379036244026e-02  |λ| = 1.2843790362e-02
+    6: λ = -4.717777511571031e-03  |λ| = 4.7177775116e-03
+    7: λ = +1.748675124305512e-03  |λ| = 1.7486751243e-03
+    8: λ = -6.520208583205029e-04  |λ| = 6.5202085832e-04
+    9: λ = +2.441314655245158e-04  |λ| = 2.4413146552e-04
+   10: λ = -9.168908376859331e-05  |λ| = 9.1689083769e-05
+   11: λ = +3.451654616385425e-05  |λ| = 3.4516546164e-05
+   12: λ = -1.301769787702303e-05  |λ| = 1.3017697877e-05
+   13: λ = +4.916782302464491e-06  |λ| = 4.9167823025e-06
+   14: λ = -1.859307351509042e-06  |λ| = 1.8593073515e-06
+   15: λ = +7.038113430870398e-07  |λ| = 7.0381134309e-07
+   16: λ = -2.666413434479564e-07  |λ| = 2.6664134345e-07
+   17: λ = +1.010905532214992e-07  |λ| = 1.0109055322e-07
+   18: λ = -3.834969795026565e-08  |λ| = 3.8349697950e-08
+   19: λ = +1.455613838668023e-08  |λ| = 1.4556138387e-08
+   20: λ = -5.527567937997608e-09  |λ| = 5.5275679380e-09
+   21: λ = +2.099913582972688e-09  |λ| = 2.0999135830e-09
+   22: λ = -7.980457682720196e-10  |λ| = 7.9804576827e-10
+   23: λ = +3.033862949098575e-10  |λ| = 3.0338629491e-10
+   24: λ = -1.153695418144669e-10  |λ| = 1.1536954181e-10
+   25: λ = +4.388345011398436e-11  |λ| = 4.3883450114e-11
+   26: λ = -1.669605215117377e-11  |λ| = 1.6696052151e-11
+   27: λ = +6.353612420982695e-12  |λ| = 6.3536124210e-12
+   28: λ = -2.418316847595302e-12  |λ| = 2.4183168476e-12
+   29: λ = +9.206274200576340e-13  |λ| = 9.2062742006e-13
+   30: λ = -3.505309354593687e-13  |λ| = 3.5053093546e-13
+   31: λ = +1.334857144143569e-13  |λ| = 1.3348571441e-13
+   32: λ = -5.083983109740637e-14  |λ| = 5.0839831097e-14
+   33: λ = +1.936554388308527e-14  |λ| = 1.9365543883e-14
+   34: λ = -7.377470464406519e-15  |λ| = 7.3774704644e-15
+   35: λ = +2.810824572326074e-15  |λ| = 2.8108245723e-15
+   36: λ = -1.071038650116071e-15  |λ| = 1.0710386501e-15
+   37: λ = +4.081489263636491e-16  |λ| = 4.0814892636e-16
+   38: λ = -1.555505453237931e-16  |λ| = 1.5555054532e-16
+   39: λ = +5.928724623946952e-17  |λ| = 5.9287246239e-17
+   40: λ = -2.259881129771619e-17  |λ| = 2.2598811298e-17
+   41: λ = +8.614744429759779e-18  |λ| = 8.6147444298e-18
+   42: λ = -3.284201293215859e-18  |λ| = 3.2842012932e-18
+   43: λ = +1.252119972642084e-18  |λ| = 1.2521199726e-18
+   44: λ = -4.774075699357967e-19  |λ| = 4.7740756994e-19
+   45: λ = +1.820364445676828e-19  |λ| = 1.8203644457e-19
+   46: λ = -6.941473812971440e-20  |λ| = 6.9414738130e-20
+   47: λ = +2.647086022847492e-20  |λ| = 2.6470860228e-20
+   48: λ = -1.009499834005396e-20  |λ| = 1.0094998340e-20
+   49: λ = +3.850039422492051e-21  |λ| = 3.8500394225e-21
+   50: λ = -1.468398058165576e-21  |λ| = 1.4683980582e-21
+
+================================================================================
+PHASE 1: ℓ_j(1) VIA ordschur + direct triangular Sylvester solve
+================================================================================
+
+  ordschur quality: ||Q_ord'*Q_ord - I||_2 ≤ 3.08e-306
+  j= 1: lam=+1.0000000000e+00  ell=+8.329403702157812e-01 +/- 6.81e-162  ||dv||=3.62e-162  sep=8.99e-01  YES  [73.7s]
+  ordschur quality: ||Q_ord'*Q_ord - I||_2 ≤ 3.08e-306
+  j= 2: lam=-3.0366300290e-01  ell=+4.512057683733250e-01 +/- 6.23e-161  ||dv||=2.00e-161  sep=2.68e-01  YES  [73.5s]
+  ordschur quality: ||Q_ord'*Q_ord - I||_2 ≤ 3.08e-306
+  j= 3: lam=+1.0088450929e-01  ell=-2.019398742129172e-01 +/- 4.47e-160  ||dv||=9.37e-161  sep=8.80e-02  YES  [72.9s]
+  j= 4: lam=-3.5496159022e-02  ell=+8.740239297620929e-02 +/- 2.61e-159  ||dv||=3.83e-160  sep=3.08e-02  YES  [72.9s]
+  j= 5: lam=+1.2843790362e-02  ell=-3.694616111358289e-02 +/- 1.35e-158  ||dv||=1.45e-159  sep=1.11e-02  YES  [72.6s]
+  j= 6: lam=-4.7177775116e-03  ell=+1.534795416144258e-02 +/- 6.52e-158  ||dv||=5.27e-159  sep=4.07e-03  YES  [72.0s]
+  j= 7: lam=+1.7486751243e-03  ell=-6.294980419957317e-03 +/- 3.04e-157  ||dv||=1.87e-158  sep=1.50e-03  YES  [74.6s]
+  j= 8: lam=-6.5202085832e-04  ell=+2.557420914786484e-03 +/- 1.39e-156  ||dv||=6.54e-158  sep=5.60e-04  YES  [71.0s]
+  j= 9: lam=+2.4413146552e-04  ell=-1.031415191716371e-03 +/- 6.30e-156  ||dv||=2.28e-157  sep=2.10e-04  YES  [71.9s]
+  j=10: lam=-9.1689083769e-05  ell=+4.135795744747415e-04 +/- 2.86e-155  ||dv||=7.92e-157  sep=7.87e-05  YES  [73.3s]
+  j=11: lam=+3.4516546164e-05  ell=-1.650673619894402e-04 +/- 1.30e-154  ||dv||=2.75e-156  sep=2.96e-05  YES  [74.1s]
+  j=12: lam=-1.3017697877e-05  ell=+6.562911756391487e-05 +/- 5.90e-154  ||dv||=9.56e-156  sep=1.12e-05  YES  [72.5s]
+  j=13: lam=+4.9167823025e-06  ell=-2.600971674328917e-05 +/- 2.69e-153  ||dv||=3.33e-155  sep=4.21e-06  YES  [73.0s]
+  j=14: lam=-1.8593073515e-06  ell=+1.027988138084835e-05 +/- 1.23e-152  ||dv||=1.16e-154  sep=1.59e-06  YES  [75.4s]
+  j=15: lam=+7.0381134309e-07  ell=-4.053402970272461e-06 +/- 5.67e-152  ||dv||=4.03e-154  sep=6.03e-07  YES  [72.0s]
+  j=16: lam=-2.6664134345e-07  ell=+1.595011839907225e-06 +/- 2.61e-151  ||dv||=1.41e-153  sep=2.28e-07  YES  [73.1s]
+  j=17: lam=+1.0109055322e-07  ell=-6.265117065150947e-07 +/- 1.21e-150  ||dv||=4.91e-153  sep=8.65e-08  YES  [75.0s]
+  j=18: lam=-3.8349697950e-08  ell=+2.457001581693465e-07 +/- 5.59e-150  ||dv||=1.72e-152  sep=3.28e-08  YES  [73.3s]
+  j=19: lam=+1.4556138387e-08  ell=-9.622052387808121e-08 +/- 2.59e-149  ||dv||=6.00e-152  sep=1.25e-08  YES  [72.7s]
+  j=20: lam=-5.5275679380e-09  ell=+3.763391639516776e-08 +/- 1.20e-148  ||dv||=2.10e-151  sep=4.73e-09  YES  [75.5s]
+  j=21: lam=+2.0999135830e-09  ell=-1.470261334082058e-08 +/- 5.60e-148  ||dv||=7.34e-151  sep=1.80e-09  YES  [73.4s]
+  j=22: lam=-7.9804576827e-10  ell=+5.737985797910602e-09 +/- 2.61e-147  ||dv||=2.57e-150  sep=6.83e-10  YES  [72.5s]
+  j=23: lam=+3.0338629491e-10  ell=-2.237249202622892e-09 +/- 1.22e-146  ||dv||=9.00e-150  sep=2.60e-10  YES  [75.5s]
+  j=24: lam=-1.1536954181e-10  ell=+8.715537840166075e-10 +/- 5.68e-146  ||dv||=3.15e-149  sep=9.87e-11  YES  [73.8s]
+  j=25: lam=+4.3883450114e-11  ell=-3.392576291408837e-10 +/- 2.65e-145  ||dv||=1.11e-148  sep=3.75e-11  YES  [74.0s]
+  j=26: lam=-1.6696052151e-11  ell=+1.319616327202740e-10 +/- 1.24e-144  ||dv||=3.88e-148  sep=1.43e-11  YES  [76.5s]
+  j=27: lam=+6.3536124210e-12  ell=-5.129467879750722e-11 +/- 5.81e-144  ||dv||=1.36e-147  sep=5.43e-12  YES  [73.7s]
+  j=28: lam=-2.4183168476e-12  ell=+1.992621663281065e-11 +/- 2.72e-143  ||dv||=4.77e-147  sep=2.07e-12  YES  [73.6s]
+  j=29: lam=+9.2062742006e-13  ell=-7.736140437685730e-12 +/- 1.28e-142  ||dv||=1.67e-146  sep=7.87e-13  YES  [74.4s]
+  j=30: lam=-3.5053093546e-13  ell=+3.001842665205917e-12 +/- 5.98e-142  ||dv||=5.87e-146  sep=3.00e-13  YES  [73.3s]
+  j=31: lam=+1.3348571441e-13  ell=-1.164209177575075e-12 +/- 2.81e-141  ||dv||=2.06e-145  sep=1.14e-13  YES  [74.9s]
+  j=32: lam=-5.0839831097e-14  ell=+4.513023315697641e-13 +/- 1.32e-140  ||dv||=7.24e-145  sep=4.35e-14  YES  [76.3s]
+  j=33: lam=+1.9365543883e-14  ell=-1.748679684921168e-13 +/- 6.19e-140  ||dv||=2.54e-144  sep=1.66e-14  YES  [73.4s]
+  j=34: lam=-7.3774704644e-15  ell=+6.772836743090366e-14 +/- 2.91e-139  ||dv||=8.93e-144  sep=6.31e-15  YES  [74.1s]
+  j=35: lam=+2.8108245723e-15  ell=-2.622159630773303e-14 +/- 1.37e-138  ||dv||=3.14e-143  sep=2.40e-15  YES  [76.8s]
+  j=36: lam=-1.0710386501e-15  ell=+1.014811676976760e-14 +/- 6.44e-138  ||dv||=1.10e-142  sep=9.15e-16  YES  [74.1s]
+  j=37: lam=+4.0814892636e-16  ell=-3.926073567682377e-15 +/- 3.03e-137  ||dv||=3.87e-142  sep=3.49e-16  YES  [75.4s]
+  j=38: lam=-1.5555054532e-16  ell=+1.518399986784238e-15 +/- 1.43e-136  ||dv||=1.36e-141  sep=1.33e-16  YES  [75.5s]
+  j=39: lam=+5.9287246239e-17  ell=-5.870515353828395e-16 +/- 6.72e-136  ||dv||=4.79e-141  sep=5.07e-17  YES  [74.5s]
+  j=40: lam=-2.2598811298e-17  ell=+2.269005105202096e-16 +/- 3.17e-135  ||dv||=1.68e-140  sep=1.93e-17  YES  [76.5s]
+  j=41: lam=+8.6147444298e-18  ell=-8.767390322108248e-17 +/- 1.49e-134  ||dv||=5.92e-140  sep=7.36e-18  YES  [73.4s]
+  j=42: lam=-3.2842012932e-18  ell=+3.386778442781728e-17 +/- 7.03e-134  ||dv||=2.08e-139  sep=2.81e-18  YES  [74.8s]
+  j=43: lam=+1.2521199726e-18  ell=-1.307947588002535e-17 +/- 3.32e-133  ||dv||=7.32e-139  sep=1.07e-18  YES  [77.0s]
+  j=44: lam=-4.7740756994e-19  ell=+5.049939291761213e-18 +/- 1.56e-132  ||dv||=2.57e-138  sep=4.08e-19  YES  [74.4s]
+  j=45: lam=+1.8203644457e-19  ell=-1.949301602550739e-18 +/- 7.38e-132  ||dv||=9.06e-138  sep=1.56e-19  YES  [76.5s]
+  j=46: lam=-6.9414738130e-20  ell=+7.522695415872402e-19 +/- 3.48e-131  ||dv||=3.19e-137  sep=5.93e-20  YES  [74.1s]
+  j=47: lam=+2.6470860228e-20  ell=-2.902509650330798e-19 +/- 1.64e-130  ||dv||=1.12e-136  sep=2.26e-20  YES  [73.8s]
+  j=48: lam=-1.0094998340e-20  ell=+1.119653283362403e-19 +/- 7.76e-130  ||dv||=3.94e-136  sep=8.63e-21  YES  [76.3s]
+  j=49: lam=+3.8500394225e-21  ell=-4.318240515679868e-20 +/- 3.67e-129  ||dv||=1.39e-135  sep=3.29e-21  YES  [73.6s]
+  j=50: lam=-1.4683980582e-21  ell=+1.665125422617631e-20 +/- 1.73e-128  ||dv||=4.88e-135  sep=1.25e-21  YES  [76.6s]
+
+Phase 1: 50 / 50 ℓ_j(1) sign-certified
+
+================================================================================
+PHASE 1.5: EIGENVALUE ENCLOSURES (PROJECTOR CONTROL AT K=512)
+================================================================================
+
+  ε_{K=512} ≤ 4.652646e-90
+  ||A_512||₂ ≤ 1.097197e+00
+
+  j= 1: M_inf=4.2516e+02  R_512=4.2516e+02  ϑ=8.41e-87  encl=1.85e-86
+  j= 2: M_inf=1.4909e+03  R_512=1.4909e+03  ϑ=3.14e-86  encl=6.89e-86
+  j= 3: M_inf=4.6733e+03  R_512=4.6733e+03  ϑ=1.03e-85  encl=2.25e-85
+  j= 4: M_inf=1.3718e+04  R_512=1.3718e+04  ϑ=3.11e-85  encl=6.82e-85
+  j= 5: M_inf=3.8726e+04  R_512=3.8726e+04  ϑ=8.96e-85  encl=1.97e-84
+  j= 6: M_inf=1.0689e+05  R_512=1.0689e+05  ϑ=2.51e-84  encl=5.50e-84
+  j= 7: M_inf=2.9142e+05  R_512=2.9142e+05  ϑ=6.91e-84  encl=1.52e-83
+  j= 8: M_inf=7.9231e+05  R_512=7.9231e+05  ϑ=1.90e-83  encl=4.18e-83
+  j= 9: M_inf=2.1818e+06  R_512=2.1818e+06  ϑ=5.41e-83  encl=1.19e-82
+  j=10: M_inf=6.3287e+06  R_512=6.3287e+06  ϑ=1.71e-82  encl=3.75e-82
+  j=11: M_inf=2.2170e+07  R_512=2.2170e+07  ϑ=7.89e-82  encl=1.73e-81
+  j=12: M_inf=4.2107e+07  R_512=4.2107e+07  ϑ=1.95e-81  encl=4.28e-81
+  j=13: M_inf=4.1837e+07  R_512=4.1837e+07  ϑ=1.93e-81  encl=4.23e-81
+  j=14: M_inf=4.2425e+07  R_512=4.2425e+07  ϑ=1.98e-81  encl=4.35e-81
+  j=15: M_inf=6.9106e+07  R_512=6.9106e+07  ϑ=4.46e-81  encl=9.80e-81
+  j=16: M_inf=1.4523e+13  R_512=1.4523e+13  ϑ=1.12e-70  encl=2.46e-70
+  j=17: M_inf=9.8112e+13  R_512=9.8112e+13  ϑ=1.94e-69  encl=4.25e-69
+  j=18: M_inf=6.6254e+14  R_512=6.6254e+14  ϑ=3.35e-68  encl=7.35e-68
+  j=19: M_inf=4.4727e+15  R_512=4.4727e+15  ϑ=5.80e-67  encl=1.27e-66
+  j=20: M_inf=3.0188e+16  R_512=3.0188e+16  ϑ=1.00e-65  encl=2.20e-65
+  j=21: M_inf=2.0371e+17  R_512=2.0371e+17  ϑ=1.73e-64  encl=3.81e-64
+  j=22: M_inf=1.3744e+18  R_512=1.3744e+18  ϑ=3.00e-63  encl=6.58e-63
+  j=23: M_inf=9.2727e+18  R_512=9.2727e+18  ϑ=5.19e-62  encl=1.14e-61
+  j=24: M_inf=6.2563e+19  R_512=6.2563e+19  ϑ=8.98e-61  encl=1.97e-60
+  j=25: M_inf=4.2227e+20  R_512=4.2227e+20  ϑ=1.56e-59  encl=3.42e-59
+  j=26: M_inf=2.8531e+21  R_512=2.8531e+21  ϑ=2.70e-58  encl=5.93e-58
+  j=27: M_inf=1.9335e+22  R_512=1.9335e+22  ϑ=4.72e-57  encl=1.04e-56
+  j=28: M_inf=1.3208e+23  R_512=1.3208e+23  ϑ=8.39e-56  encl=1.84e-55
+  j=29: M_inf=9.2199e+23  R_512=9.2199e+23  ϑ=1.56e-54  encl=3.42e-54
+  j=30: M_inf=6.8497e+24  R_512=6.8497e+24  ϑ=3.27e-53  encl=7.18e-53
+  j=31: M_inf=6.2990e+25  R_512=6.2990e+25  ϑ=1.05e-51  encl=2.31e-51
+  j=32: M_inf=9.0886e+27  R_512=9.0886e+27  ϑ=8.35e-48  encl=1.83e-47
+  j=33: M_inf=4.6186e+26  R_512=4.6186e+26  ϑ=8.22e-51  encl=1.80e-50
+  j=34: M_inf=3.1136e+27  R_512=3.1136e+27  ϑ=1.42e-49  encl=3.12e-49
+  j=35: M_inf=2.0989e+28  R_512=2.0989e+28  ϑ=2.46e-48  encl=5.40e-48
+  j=36: M_inf=1.4148e+29  R_512=1.4148e+29  ϑ=4.26e-47  encl=9.36e-47
+  j=37: M_inf=9.5367e+29  R_512=9.5367e+29  ϑ=7.38e-46  encl=1.62e-45
+  j=38: M_inf=6.4280e+30  R_512=6.4280e+30  ϑ=1.28e-44  encl=2.80e-44
+  j=39: M_inf=4.3324e+31  R_512=4.3324e+31  ϑ=2.21e-43  encl=4.86e-43
+  j=40: M_inf=2.9198e+32  R_512=2.9198e+32  ϑ=3.83e-42  encl=8.41e-42
+  j=41: M_inf=1.9677e+33  R_512=1.9677e+33  ϑ=6.63e-41  encl=1.46e-40
+  j=42: M_inf=1.3260e+34  R_512=1.3260e+34  ϑ=1.15e-39  encl=2.52e-39
+  j=43: M_inf=8.9350e+34  R_512=8.9350e+34  ϑ=1.99e-38  encl=4.36e-38
+  j=44: M_inf=6.0203e+35  R_512=6.0203e+35  ϑ=3.44e-37  encl=7.55e-37
+  j=45: M_inf=4.0561e+36  R_512=4.0561e+36  ϑ=5.95e-36  encl=1.31e-35
+  j=46: M_inf=2.7326e+37  R_512=2.7326e+37  ϑ=1.03e-34  encl=2.26e-34
+  j=47: M_inf=1.8408e+38  R_512=1.8408e+38  ϑ=1.78e-33  encl=3.91e-33
+  j=48: M_inf=1.2400e+39  R_512=1.2400e+39  ϑ=3.09e-32  encl=6.77e-32
+  j=49: M_inf=8.3510e+39  R_512=8.3510e+39  ϑ=5.34e-31  encl=1.17e-30
+  j=50: M_inf=5.6266e+40  R_512=5.6266e+40  ϑ=9.24e-30  encl=2.03e-29
+
+Phase 1.5: 50 / 50 eigenvalue enclosures finite
+
+Precompiling packages...
+   4540.4 ms  ✓ BallArithmetic
+   1620.5 ms  ✓ BallArithmetic → GenericLinearAlgebraExt
+   1745.4 ms  ✓ BallArithmetic → IntervalArithmeticExt
+   1881.3 ms  ✓ BallArithmetic → ArbNumericsExt
+   1918.8 ms  ✓ BallArithmetic → DistributedExt
+   2403.9 ms  ✓ BallArithmetic → MultiFloatsExt
+   2436.8 ms  ✓ BallArithmetic → DoubleFloatsExt
+Info Given GKWExperiments was explicitly requested, output will be shown live [0K
+[0K┌ Info: Switching to OpenBLAS with ConsistentFPCSR = 1 flag enabled, guarantees
+[0K└         correct floating point rounding mode over all threads.
+[0K[ Info: OpenBLAS is giving correct rounding on a (1024,1024) test matrix on 1 threads
+[0KGenerating forwards to /home/isaia/.julia/artifacts/dbf2792c710de82713d9ff1fea46d24ec811e15b/lib/libopenblas64_.so (clear: 0, verbose: 1, suffix_hint: '(null)')
+[0K -> Autodetected symbol suffix "64_"
+[0K -> Autodetected interface ILP64 (64-bit)
+[0K -> Autodetected normal complex return style
+[0K -> Autodetected gfortran calling convention
+[0K -> CBLAS detected
+[0KProcessed 5146 symbols; forwarded 5067 symbols with 64-bit interface and mangling to a suffix of "64_"
+   2254.9 ms  ✓ GKWExperiments
+  8 dependencies successfully precompiled in 11 seconds. 367 already precompiled.
+  7 dependencies had output during precompilation:
+┌ BallArithmetic → DoubleFloatsExt
+│  ┌ Info: Switching to OpenBLAS with ConsistentFPCSR = 1 flag enabled, guarantees
+│  └         correct floating point rounding mode over all threads.
+│  [ Info: OpenBLAS is giving correct rounding on a (1024,1024) test matrix on 1 threads
+│  Generating forwards to /home/isaia/.julia/artifacts/dbf2792c710de82713d9ff1fea46d24ec811e15b/lib/libopenblas64_.so (clear: 0, verbose: 1, suffix_hint: '(null)')
+│   -> Autodetected symbol suffix "64_"
+│   -> Autodetected interface ILP64 (64-bit)
+│   -> Autodetected normal complex return style
+│   -> Autodetected gfortran calling convention
+│   -> CBLAS detected
+│  Processed 5146 symbols; forwarded 5067 symbols with 64-bit interface and mangling to a suffix of "64_"
+└  
+┌ GKWExperiments
+│  [Output was shown above]
+└  
+┌ BallArithmetic → ArbNumericsExt
+│  ┌ Info: Switching to OpenBLAS with ConsistentFPCSR = 1 flag enabled, guarantees
+│  └         correct floating point rounding mode over all threads.
+│  [ Info: OpenBLAS is giving correct rounding on a (1024,1024) test matrix on 1 threads
+│  Generating forwards to /home/isaia/.julia/artifacts/dbf2792c710de82713d9ff1fea46d24ec811e15b/lib/libopenblas64_.so (clear: 0, verbose: 1, suffix_hint: '(null)')
+│   -> Autodetected symbol suffix "64_"
+│   -> Autodetected interface ILP64 (64-bit)
+│   -> Autodetected normal complex return style
+│   -> Autodetected gfortran calling convention
+│   -> CBLAS detected
+│  Processed 5146 symbols; forwarded 5067 symbols with 64-bit interface and mangling to a suffix of "64_"
+└  
+┌ BallArithmetic → MultiFloatsExt
+│  ┌ Info: Switching to OpenBLAS with ConsistentFPCSR = 1 flag enabled, guarantees
+│  └         correct floating point rounding mode over all threads.
+│  [ Info: OpenBLAS is giving correct rounding on a (1024,1024) test matrix on 1 threads
+│  Generating forwards to /home/isaia/.julia/artifacts/dbf2792c710de82713d9ff1fea46d24ec811e15b/lib/libopenblas64_.so (clear: 0, verbose: 1, suffix_hint: '(null)')
+│   -> Autodetected symbol suffix "64_"
+│   -> Autodetected interface ILP64 (64-bit)
+│   -> Autodetected normal complex return style
+│   -> Autodetected gfortran calling convention
+│   -> CBLAS detected
+│  Processed 5146 symbols; forwarded 5067 symbols with 64-bit interface and mangling to a suffix of "64_"
+└  
+┌ BallArithmetic → GenericLinearAlgebraExt
+│  ┌ Info: Switching to OpenBLAS with ConsistentFPCSR = 1 flag enabled, guarantees
+│  └         correct floating point rounding mode over all threads.
+│  [ Info: OpenBLAS is giving correct rounding on a (1024,1024) test matrix on 1 threads
+│  Generating forwards to /home/isaia/.julia/artifacts/dbf2792c710de82713d9ff1fea46d24ec811e15b/lib/libopenblas64_.so (clear: 0, verbose: 1, suffix_hint: '(null)')
+│   -> Autodetected symbol suffix "64_"
+│   -> Autodetected interface ILP64 (64-bit)
+│   -> Autodetected normal complex return style
+│   -> Autodetected gfortran calling convention
+│   -> CBLAS detected
+│  Processed 5146 symbols; forwarded 5067 symbols with 64-bit interface and mangling to a suffix of "64_"
+└  
+┌ BallArithmetic → DistributedExt
+│  ┌ Info: Switching to OpenBLAS with ConsistentFPCSR = 1 flag enabled, guarantees
+│  └         correct floating point rounding mode over all threads.
+│  [ Info: OpenBLAS is giving correct rounding on a (1024,1024) test matrix on 1 threads
+│  Generating forwards to /home/isaia/.julia/artifacts/dbf2792c710de82713d9ff1fea46d24ec811e15b/lib/libopenblas64_.so (clear: 0, verbose: 1, suffix_hint: '(null)')
+│   -> Autodetected symbol suffix "64_"
+│   -> Autodetected interface ILP64 (64-bit)
+│   -> Autodetected normal complex return style
+│   -> Autodetected gfortran calling convention
+│   -> CBLAS detected
+│  Processed 5146 symbols; forwarded 5067 symbols with 64-bit interface and mangling to a suffix of "64_"
+└  
+┌ BallArithmetic → IntervalArithmeticExt
+│  ┌ Info: Switching to OpenBLAS with ConsistentFPCSR = 1 flag enabled, guarantees
+│  └         correct floating point rounding mode over all threads.
+│  [ Info: OpenBLAS is giving correct rounding on a (1024,1024) test matrix on 1 threads
+│  Generating forwards to /home/isaia/.julia/artifacts/dbf2792c710de82713d9ff1fea46d24ec811e15b/lib/libopenblas64_.so (clear: 0, verbose: 1, suffix_hint: '(null)')
+│   -> Autodetected symbol suffix "64_"
+│   -> Autodetected interface ILP64 (64-bit)
+│   -> Autodetected normal complex return style
+│   -> Autodetected gfortran calling convention
+│   -> CBLAS detected
+│  Processed 5146 symbols; forwarded 5067 symbols with 64-bit interface and mangling to a suffix of "64_"
+└  
+┌ Info: Switching to OpenBLAS with ConsistentFPCSR = 1 flag enabled, guarantees
+└         correct floating point rounding mode over all threads.
+[ Info: OpenBLAS is giving correct rounding on a (1024,1024) test matrix on 16 threads
+[ Info: Loading BigFloat BallMatrix from cache...
+[ Info:   Size: 513×513, center eltype: Complex{BigFloat}
+[ Info: Loading certified Schur results from cache...
+[ Info: ℓ_j(1) results cached to /home/isaia/Code/GKWExperiments.jl/scripts/../data/ell_K512_P1024.jls
+[ Info: Results saved to /home/isaia/Code/GKWExperiments.jl/scripts/../data/spectral_K512_P1024.jls
+[ Info: LaTeX written to /home/isaia/Code/GKWExperiments.jl/scripts/../data/certified_spectral_data_K512.tex
+[ Info: Text export: /home/isaia/Code/GKWExperiments.jl/scripts/../data/spectral_coefficients_K512_P1024.txt
+[ Info: Theorem snippet written to /home/isaia/Code/GKWExperiments.jl/scripts/../data/theorem_enclosures_K512.tex
+[ Info: Eigenvector LaTeX tables written to /home/isaia/Code/GKWExperiments.jl/scripts/../data/eigenvector_tables_K512.tex
+[ Info:   Written: /home/isaia/Code/GKWExperiments.jl/scripts/../data/eigenvectors_K512_P1024.txt
+================================================================================
+SUMMARY  K=512, P=1024, 50 eigenvalues
+================================================================================
+
+------------------------------------------------------------------------------------------------------------------------
+    j                   lam_j      pert_err                    ell_j(1)    sign     eval_encl
+------------------------------------------------------------------------------------------------------------------------
+    1   +1.00000000000000e+00   6.8134e-162   +8.32940370215781e-01 +/- 6.81e-162     YES    1.8460e-86
+    2   -3.03663002898733e-01   6.2333e-161   +4.51205768373325e-01 +/- 6.23e-161     YES    6.8918e-86
+    3   +1.00884509293104e-01   4.4735e-160   -2.01939874212917e-01 +/- 4.47e-160     YES    2.2496e-85
+    4   -3.54961590216598e-02   2.6101e-159   +8.74023929762093e-02 +/- 2.61e-159     YES    6.8196e-85
+    5   +1.28437903624403e-02   1.3514e-158   -3.69461611135829e-02 +/- 1.35e-158     YES    1.9666e-84
+    6   -4.71777751157103e-03   6.5246e-158   +1.53479541614426e-02 +/- 6.52e-158     YES    5.5031e-84
+    7   +1.74867512430551e-03   3.0363e-157   -6.29498041995732e-03 +/- 3.04e-157     YES    1.5162e-83
+    8   -6.52020858320503e-04   1.3882e-156   +2.55742091478648e-03 +/- 1.39e-156     YES    4.1790e-83
+    9   +2.44131465524516e-04   6.3020e-156   -1.03141519171637e-03 +/- 6.30e-156     YES    1.1865e-82
+   10   -9.16890837685933e-05   2.8567e-155   +4.13579574474742e-04 +/- 2.86e-155     YES    3.7494e-82
+   11   +3.45165461638543e-05   1.2967e-154   -1.65067361989440e-04 +/- 1.30e-154     YES    1.7321e-81
+   12   -1.30176978770230e-05   5.9019e-154   +6.56291175639149e-05 +/- 5.90e-154     YES    4.2832e-81
+   13   +4.91678230246449e-06   2.6948e-153   -2.60097167432892e-05 +/- 2.69e-153     YES    4.2284e-81
+   14   -1.85930735150904e-06   1.2344e-152   +1.02798813808483e-05 +/- 1.23e-152     YES    4.3482e-81
+   15   +7.03811343087040e-07   5.6716e-152   -4.05340297027246e-06 +/- 5.67e-152     YES    9.7962e-81
+   16   -2.66641343447956e-07   2.6131e-151   +1.59501183990722e-06 +/- 2.61e-151     YES    2.4581e-70
+   17   +1.01090553221499e-07   1.2069e-150   -6.26511706515095e-07 +/- 1.21e-150     YES    4.2522e-69
+   18   -3.83496979502656e-08   5.5860e-150   +2.45700158169347e-07 +/- 5.59e-150     YES    7.3550e-68
+   19   +1.45561383866802e-08   2.5905e-149   -9.62205238780812e-08 +/- 2.59e-149     YES    1.2721e-66
+   20   -5.52756793799761e-09   1.2033e-148   +3.76339163951678e-08 +/- 1.20e-148     YES    2.2002e-65
+   21   +2.09991358297269e-09   5.5980e-148   -1.47026133408206e-08 +/- 5.60e-148     YES    3.8056e-64
+   22   -7.98045768272020e-10   2.6077e-147   +5.73798579791060e-09 +/- 2.61e-147     YES    6.5832e-63
+   23   +3.03386294909858e-10   1.2161e-146   -2.23724920262289e-09 +/- 1.22e-146     YES    1.1390e-61
+   24   -1.15369541814467e-10   5.6777e-146   +8.71553784016608e-10 +/- 5.68e-146     YES    1.9716e-60
+   25   +4.38834501139844e-11   2.6532e-145   -3.39257629140884e-10 +/- 2.65e-145     YES    3.4161e-59
+   26   -1.66960521511738e-11   1.2410e-144   +1.31961632720274e-10 +/- 1.24e-144     YES    5.9331e-58
+   27   +6.35361242098269e-12   5.8087e-144   -5.12946787975072e-11 +/- 5.81e-144     YES    1.0368e-56
+   28   -2.41831684759530e-12   2.7209e-143   +1.99262166328106e-11 +/- 2.72e-143     YES    1.8413e-55
+   29   +9.20627420057634e-13   1.2754e-142   -7.73614043768573e-12 +/- 1.28e-142     YES    3.4158e-54
+   30   -3.50530935459369e-13   5.9821e-142   +3.00184266520592e-12 +/- 5.98e-142     YES    7.1781e-53
+   31   +1.33485714414357e-13   2.8074e-141   -1.16420917757507e-12 +/- 2.81e-141     YES    2.3115e-51
+   32   -5.08398310974064e-14   1.3182e-140   +4.51302331569764e-13 +/- 1.32e-140     YES    1.8327e-47
+   33   +1.93655438830853e-14   6.1930e-140   -1.74867968492117e-13 +/- 6.19e-140     YES    1.8027e-50
+   34   -7.37747046440652e-15   2.9108e-139   +6.77283674309037e-14 +/- 2.91e-139     YES    3.1210e-49
+   35   +2.81082457232607e-15   1.3687e-138   -2.62215963077330e-14 +/- 1.37e-138     YES    5.4034e-48
+   36   -1.07103865011607e-15   6.4389e-138   +1.01481167697676e-14 +/- 6.44e-138     YES    9.3551e-47
+   37   +4.08148926363649e-16   3.0302e-137   -3.92607356768238e-15 +/- 3.03e-137     YES    1.6197e-45
+   38   -1.55550545323793e-16   1.4266e-136   +1.51839998678424e-15 +/- 1.43e-136     YES    2.8043e-44
+   39   +5.92872462394695e-17   6.7186e-136   -5.87051535382839e-16 +/- 6.72e-136     YES    4.8552e-43
+   40   -2.25988112977162e-17   3.1652e-135   +2.26900510520210e-16 +/- 3.17e-135     YES    8.4059e-42
+   41   +8.61474442975978e-18   1.4917e-134   -8.76739032210825e-17 +/- 1.49e-134     YES    1.4553e-40
+   42   -3.28420129321586e-18   7.0319e-134   +3.38677844278173e-17 +/- 7.03e-134     YES    2.5193e-39
+   43   +1.25211997264208e-18   3.3159e-133   -1.30794758800253e-17 +/- 3.32e-133     YES    4.3611e-38
+   44   -4.77407569935797e-19   1.5641e-132   +5.04993929176121e-18 +/- 1.56e-132     YES    7.5488e-37
+   45   +1.82036444567683e-19   7.3793e-132   -1.94930160255074e-18 +/- 7.38e-132     YES    1.3065e-35
+   46   -6.94147381297144e-20   3.4825e-131   +7.52269541587240e-19 +/- 3.48e-131     YES    2.2612e-34
+   47   +2.64708602284749e-20   1.6439e-130   -2.90250965033080e-19 +/- 1.64e-130     YES    3.9128e-33
+   48   -1.00949983400540e-20   7.7618e-130   +1.11965328336240e-19 +/- 7.76e-130     YES    6.7707e-32
+   49   +3.85003942249205e-21   3.6656e-129   -4.31824051567987e-20 +/- 3.67e-129     YES    1.1713e-30
+   50   -1.46839805816558e-21   1.7315e-128   +1.66512542261763e-20 +/- 1.73e-128     YES    2.0277e-29
+------------------------------------------------------------------------------------------------------------------------
+
+  ell_j(1) sign:      50 / 50
+  eval enclosures:    50 / 50
+
+
+================================================================================
+K=512 SPECTRAL DATA DONE -- 2026-02-18T22:00:23.806
+================================================================================
+Generating forwards to /home/isaia/.julia/artifacts/dbf2792c710de82713d9ff1fea46d24ec811e15b/lib/libopenblas64_.so (clear: 0, verbose: 1, suffix_hint: '(null)')
+ -> Autodetected symbol suffix "64_"
+ -> Autodetected interface ILP64 (64-bit)
+ -> Autodetected normal complex return style
+ -> Autodetected gfortran calling convention
+ -> CBLAS detected
+Processed 5146 symbols; forwarded 5067 symbols with 64-bit interface and mangling to a suffix of "64_"

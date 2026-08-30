@@ -1,538 +1,8 @@
-\documentclass[11pt]{article}
+% Eigenvector coefficient tables for K=512
+% Generated: 2026-02-18T22:00:23.539
+% Each table shows the first 50 coefficients of v_j in {(w-1)^k}
+% with rigorous L2 error bound ||v̂_j - v_j||₂ ≤ δ_j from Schur perturbation
 
-\usepackage[margin=2.5cm]{geometry}
-\usepackage{amsmath,amssymb,amsthm}
-\usepackage{booktabs}
-\usepackage{graphicx}
-\usepackage{mathtools}
-\usepackage{longtable}
-
-\newtheorem{theorem}{Theorem}
-
-\title{Two-Stage Certification Results\\for the GKW Transfer Operator}
-\author{Isaia Nisoli}
-\date{16 February 2026}
-
-\begin{document}
-\maketitle
-
-% Script 1: full_certification_50eigs.jl (resolvent certification, all 50 eigenvalues)
-% Script 2: spectral_data_50eigs.jl (NK + ell_j(1) at K=256, BigFloat Schur)
-% Script 3: bigfloat_spectral_K512.jl (ell_j(1) at K=512, 1024-bit precision)
-
-\subsection*{Computational environment}
-
-All computations were performed on a single workstation with the following specifications:
-\begin{itemize}
-\item \textbf{Processor:} AMD Ryzen 9 5950X (16 cores, 32 threads via SMT, base 3.4\,GHz / boost 4.9\,GHz)
-\item \textbf{Memory:} 128\,GB DDR4
-\item \textbf{OS:} Ubuntu 22.04.5 LTS (kernel 6.8.0-79)
-\item \textbf{Software:} Julia 1.12.4 with 32 threads; packages: GKWExperiments.jl, BallArithmetic.jl, GenericSchur.jl, ArbNumerics.jl
-\end{itemize}
-
-\begin{table}[ht]
-\centering
-\caption{Computational timings for each stage of the certification pipeline.
-Timings with ``(cached)'' indicate that the BallMatrix or Schur decomposition was loaded from a previous run.}
-\label{tab:timings}
-\begin{tabular}{lp{7.5cm}r}
-\toprule
-Phase & Description & Wall time \\
-\midrule
-\multicolumn{3}{l}{\emph{Script 1: Resolvent certification (\texttt{full\_certification\_50eigs.jl})}} \\
-\quad 1a & CertifScripts on full $A_{48}$ ($j = 1$--$15$) & $<\!1$\,min \\
-\quad 1b & Block Schur + CertifScripts on $T_{22}$, $K\!=\!256$ ($j = 21$--$50$) & $<\!1$\,min \\
-\quad 1c & Fallback: block Schur + CertifScripts, $K\!=\!256$ ($j = 16$--$20$) & ${\sim}\,2$\,min \\
-\quad 2 & Transfer bridge + projector errors & $<\!1$\,min \\
-\quad 3 & Tail resolvent on separating circle & ${\sim}\,32$\,s \\
-\quad Total & & ${\sim}\,2.5$\,min \\
-\midrule
-\multicolumn{3}{l}{\emph{Script 2: NK + spectral coefficients (\texttt{spectral\_data\_50eigs.jl})}} \\
-\quad Schur & BigFloat Schur, $K\!=\!256$, 512-bit (GenericSchur) & ${\sim}\,20$\,min \\
-\quad NK & Newton--Kantorovich ($35/50$ pass) & ${\sim}\,30$\,min \\
-\quad ordschur & $\ell_j(\mathbf{1})$ via ordschur + Sylvester ($50$ eigs) & ${\sim}\,2$\,min \\
-\midrule
-\multicolumn{3}{l}{\emph{Script 3: $K\!=\!512$ spectral (\texttt{bigfloat\_spectral\_K512.jl})}} \\
-\quad Build & ArbNumerics matrix, $K\!=\!512$, 1024-bit & $3.0$\,min \\
-\quad Schur & $513 \times 513$ GenericSchur at 1024-bit & ${\sim}\,1$\,hr \\
-\quad Quality & Residual + orthogonality norms & ${\sim}\,8$\,min \\
-\quad ordschur & $50 \times$ ordschur + Sylvester + perturbation & ${\sim}\,2$\,min \\
-\quad Total & & ${\sim}\,1.2$\,hr \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\begin{table}[ht]
-\centering
-\caption{Two-stage certification parameters}
-\label{tab:two-stage-params}
-\begin{tabular}{ll}
-\toprule
-Parameter & Value \\
-\midrule
-$K_{\mathrm{low}}$ & $48$ (eigenvalues $1$--$15$), $256$ (eigenvalues $16$--$50$) \\
-$K_{\mathrm{high}}$ & $256$ \\
-$C_2$ & $1.005810 \times 10^{1}$ \\
-$\varepsilon_{48}$ & $2.366161 \times 10^{-8}$ \\
-$\varepsilon_{256}$ & $5.585504 \times 10^{-45}$ \\
-Circle samples & $256$ \\
-Method ($j = 1$--$15$) & CertifScripts circle certification on full $A_{48}$ \\
-Method ($j = 16$--$50$) & Block Schur at $K = 256$ + CertifScripts on $T_{22}$ \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\begin{longtable}{rlcccccc}
-\caption{Two-stage certification results for the first $50$ eigenvalues of the GKW operator ($s=1$).
-The column $\alpha_1 = \varepsilon_{K_{\mathrm{low}}} \cdot \|R_{A_{K_{\mathrm{low}}}}(z)\|$ is the
-small-gain factor on the excluding circle $\Gamma_j$.  All $50$ eigenvalues satisfy $\alpha_1 < 1$,
-proving simplicity and giving certified resolvent bounds.
-For $j = 1$--$15$, CertifScripts circle certification on the full $A_{48}$;
-for $j = 16$--$50$, block Schur at $K = 256$ with CertifScripts on $T_{22}$.}
-\label{tab:two-stage-results}\\
-\toprule
-$j$ & $\hat\lambda_j$ & $K_{\mathrm{low}}$ & $\alpha_1$ & Circle $r$ & NK radius & Riesz proj.~err \\
-\midrule
-\endfirsthead
-\multicolumn{7}{c}{\textit{continued}} \\
-\toprule
-$j$ & $\hat\lambda_j$ & $K_{\mathrm{low}}$ & $\alpha_1$ & Circle $r$ & NK radius & Riesz proj.~err \\
-\midrule
-\endhead
-1 & $+1.0000000000$ & 48 & $1.01 \times 10^{-5}$ & $1.00 \times 10^{-2}$ & $7.40 \times 10^{-45}$ & $1.01 \times 10^{-41}$ \\
-2 & $-0.3036630029$ & 48 & $3.53 \times 10^{-5}$ & $3.04 \times 10^{-3}$ & $2.33 \times 10^{-44}$ & $3.77 \times 10^{-41}$ \\
-3 & $+0.1008845093$ & 48 & $1.11 \times 10^{-4}$ & $1.01 \times 10^{-3}$ & $7.32 \times 10^{-44}$ & $1.23 \times 10^{-40}$ \\
-4 & $-0.0354961590$ & 48 & $3.24 \times 10^{-4}$ & $3.55 \times 10^{-4}$ & $2.17 \times 10^{-43}$ & $3.73 \times 10^{-40}$ \\
-5 & $+0.0128437904$ & 48 & $9.15 \times 10^{-4}$ & $1.28 \times 10^{-4}$ & $6.22 \times 10^{-43}$ & $1.08 \times 10^{-39}$ \\
-6 & $-4.7177775e-03$ & 48 & $2.52 \times 10^{-3}$ & $4.72 \times 10^{-5}$ & $1.75 \times 10^{-42}$ & $3.01 \times 10^{-39}$ \\
-7 & $+1.7486751e-03$ & 48 & $6.85 \times 10^{-3}$ & $1.75 \times 10^{-5}$ & $4.85 \times 10^{-42}$ & $8.29 \times 10^{-39}$ \\
-8 & $-6.5202086e-04$ & 48 & $1.84 \times 10^{-2}$ & $6.52 \times 10^{-6}$ & $1.33 \times 10^{-41}$ & $2.29 \times 10^{-38}$ \\
-9 & $+2.4413147e-04$ & 48 & $4.91 \times 10^{-2}$ & $2.44 \times 10^{-6}$ & $3.63 \times 10^{-41}$ & $6.49 \times 10^{-38}$ \\
-10 & $-9.1689084e-05$ & 48 & $1.30 \times 10^{-1}$ & $9.17 \times 10^{-7}$ & $9.85 \times 10^{-41}$ & $2.05 \times 10^{-37}$ \\
-11 & $+3.4516546e-05$ & 48 & $3.44 \times 10^{-1}$ & $3.45 \times 10^{-7}$ & $2.66 \times 10^{-40}$ & $9.48 \times 10^{-37}$ \\
-12 & $-1.3017698e-05$ & 48 & $4.99 \times 10^{-1}$ & $2.37 \times 10^{-7}$ & $7.16 \times 10^{-40}$ & $2.34 \times 10^{-36}$ \\
-13 & $+4.9167823e-06$ & 48 & $4.97 \times 10^{-1}$ & $2.37 \times 10^{-7}$ & $1.92 \times 10^{-39}$ & $2.31 \times 10^{-36}$ \\
-14 & $-1.8593074e-06$ & 48 & $5.01 \times 10^{-1}$ & $2.37 \times 10^{-7}$ & $5.15 \times 10^{-39}$ & $2.38 \times 10^{-36}$ \\
-15 & $+7.0381134e-07$ & 48 & $6.21 \times 10^{-1}$ & $2.01 \times 10^{-7}$ & $1.38 \times 10^{-38}$ & $5.36 \times 10^{-36}$ \\
-\midrule
-16 & $-2.6664134e-07$ & 256 & $8.11 \times 10^{-32}$ & $1.14 \times 10^{-7}$ & $3.67 \times 10^{-38}$ & $1.34 \times 10^{-25}$ \\
-17 & $+1.0109055e-07$ & 256 & $5.48 \times 10^{-31}$ & $4.33 \times 10^{-8}$ & $9.78 \times 10^{-38}$ & $2.33 \times 10^{-24}$ \\
-18 & $-3.8349698e-08$ & 256 & $3.70 \times 10^{-30}$ & $1.64 \times 10^{-8}$ & $2.60 \times 10^{-37}$ & $4.02 \times 10^{-23}$ \\
-19 & $+1.4556138e-08$ & 256 & $2.50 \times 10^{-29}$ & $6.23 \times 10^{-9}$ & $6.91 \times 10^{-37}$ & $6.96 \times 10^{-22}$ \\
-20 & $-5.5275679e-09$ & 256 & $1.69 \times 10^{-28}$ & $2.36 \times 10^{-9}$ & $1.84 \times 10^{-36}$ & $1.20 \times 10^{-20}$ \\
-21 & $+2.0999136e-09$ & 256 & $1.14 \times 10^{-27}$ & $8.98 \times 10^{-10}$ & $4.87 \times 10^{-36}$ & $2.08 \times 10^{-19}$ \\
-22 & $-7.9804577e-10$ & 256 & $7.68 \times 10^{-27}$ & $3.41 \times 10^{-10}$ & $1.29 \times 10^{-35}$ & $3.60 \times 10^{-18}$ \\
-23 & $+3.0338629e-10$ & 256 & $5.18 \times 10^{-26}$ & $1.30 \times 10^{-10}$ & $3.41 \times 10^{-35}$ & $6.23 \times 10^{-17}$ \\
-24 & $-1.1536954e-10$ & 256 & $3.49 \times 10^{-25}$ & $4.93 \times 10^{-11}$ & $9.02 \times 10^{-35}$ & $1.08 \times 10^{-15}$ \\
-25 & $+4.3883450e-11$ & 256 & $2.36 \times 10^{-24}$ & $1.88 \times 10^{-11}$ & $2.38 \times 10^{-34}$ & $1.87 \times 10^{-14}$ \\
-26 & $-1.6696052e-11$ & 256 & $1.59 \times 10^{-23}$ & $7.14 \times 10^{-12}$ & $6.29 \times 10^{-34}$ & $3.25 \times 10^{-13}$ \\
-27 & $+6.3536124e-12$ & 256 & $1.08 \times 10^{-22}$ & $2.72 \times 10^{-12}$ & $1.66 \times 10^{-33}$ & $5.67 \times 10^{-12}$ \\
-28 & $-2.4183168e-12$ & 256 & $7.38 \times 10^{-22}$ & $1.03 \times 10^{-12}$ & $4.38 \times 10^{-33}$ & $1.01 \times 10^{-10}$ \\
-29 & $+9.2062742e-13$ & 256 & $5.15 \times 10^{-21}$ & $3.94 \times 10^{-13}$ & $1.16 \times 10^{-32}$ & $1.87 \times 10^{-9}$ \\
-30 & $-3.5053094e-13$ & 256 & $3.83 \times 10^{-20}$ & $1.50 \times 10^{-13}$ & $3.06 \times 10^{-32}$ & $3.93 \times 10^{-8}$ \\
-31 & $+1.3348571e-13$ & 256 & $3.52 \times 10^{-19}$ & $5.71 \times 10^{-14}$ & $8.08 \times 10^{-32}$ & $1.26 \times 10^{-6}$ \\
-32 & $-5.0839831e-14$ & 256 & $5.08 \times 10^{-17}$ & $2.17 \times 10^{-14}$ & $2.14 \times 10^{-31}$ & $1.00 \times 10^{-2}$ \\
-33 & $+1.9365544e-14$ & 256 & $2.58 \times 10^{-18}$ & $8.28 \times 10^{-15}$ & $5.63 \times 10^{-31}$ & $9.86 \times 10^{-6}$ \\
-34 & $-7.3774705e-15$ & 256 & $1.74 \times 10^{-17}$ & $3.15 \times 10^{-15}$ & $1.52 \times 10^{-30}$ & $1.71 \times 10^{-4}$ \\
-35 & $+2.8108246e-15$ & 256 & $1.17 \times 10^{-16}$ & $1.20 \times 10^{-15}$ & $5.55 \times 10^{-30}$ & $2.96 \times 10^{-3}$ \\
-\midrule
-36 & $-1.0710387e-15$ & 256 & $7.90 \times 10^{-16}$ & $4.58 \times 10^{-16}$ & $\infty$ & $5.12 \times 10^{-2}$ \\
-37 & $+4.0814893e-16$ & 256 & $5.33 \times 10^{-15}$ & $1.74 \times 10^{-16}$ & $\infty$ & $8.86 \times 10^{-1}$ \\
-38 & $-1.5555055e-16$ & 256 & $3.59 \times 10^{-14}$ & $6.65 \times 10^{-17}$ & $\infty$ & $> 1$ \\
-39 & $+5.9287246e-17$ & 256 & $2.42 \times 10^{-13}$ & $2.53 \times 10^{-17}$ & $\infty$ & $> 1$ \\
-40 & $-2.2598811e-17$ & 256 & $1.63 \times 10^{-12}$ & $9.66 \times 10^{-18}$ & $\infty$ & $> 1$ \\
-41 & $+8.6147444e-18$ & 256 & $1.10 \times 10^{-11}$ & $3.68 \times 10^{-18}$ & $\infty$ & $> 1$ \\
-42 & $-3.2842013e-18$ & 256 & $7.41 \times 10^{-11}$ & $1.40 \times 10^{-18}$ & $\infty$ & $> 1$ \\
-43 & $+1.2521200e-18$ & 256 & $4.99 \times 10^{-10}$ & $5.35 \times 10^{-19}$ & $\infty$ & $> 1$ \\
-44 & $-4.7740757e-19$ & 256 & $3.36 \times 10^{-9}$ & $2.04 \times 10^{-19}$ & $\infty$ & $> 1$ \\
-45 & $+1.8203644e-19$ & 256 & $2.27 \times 10^{-8}$ & $7.78 \times 10^{-20}$ & $\infty$ & $> 1$ \\
-46 & $-6.9414738e-20$ & 256 & $1.53 \times 10^{-7}$ & $2.97 \times 10^{-20}$ & $\infty$ & $> 1$ \\
-47 & $+2.6470860e-20$ & 256 & $1.03 \times 10^{-6}$ & $1.13 \times 10^{-20}$ & $\infty$ & $> 1$ \\
-48 & $-1.0094998e-20$ & 256 & $6.93 \times 10^{-6}$ & $4.31 \times 10^{-21}$ & $\infty$ & $> 1$ \\
-49 & $+3.8500394e-21$ & 256 & $4.66 \times 10^{-5}$ & $1.64 \times 10^{-21}$ & $\infty$ & $> 1$ \\
-50 & $-1.4683981e-21$ & 256 & $3.14 \times 10^{-4}$ & $6.27 \times 10^{-22}$ & $\infty$ & $> 1$ \\
-\bottomrule
-\end{longtable}
-
-\begin{longtable}{rlrrrr}
-\caption{Certified resolvent bounds.  $\|R_{A_{K_{\mathrm{low}}}}\|$ is the resolvent of the
-finite-dimensional Galerkin matrix on the excluding circle $\Gamma_j$, certified via
-resolvent sampling (Phase~1a) or Schur direct method (Phase~1b/c).
-$M_\infty = \|R_{L_r}(z)\|$ is the certified resolvent bound
-for the infinite-dimensional operator via Neumann perturbation:
-$M_\infty \leq \|R_{A_{K_{\mathrm{low}}}}\| / (1 - \alpha_1)$.
-The transfer columns give $\|R_{A_{K_{\mathrm{high}}}}\|$ via reverse perturbation
-at $K_{\mathrm{high}} = 256$.}
-\label{tab:resolvent-bounds}\\
-\toprule
-$j$ & $K_{\mathrm{low}}$ & $\|R_{A_{K_{\mathrm{low}}}}\|$ & $M_\infty = \|R_{L_r}\|$ & $\alpha_{\mathrm{high}}$ & $\|R_{A_{K_{\mathrm{high}}}}\|$ \\
-\midrule
-\endfirsthead
-\multicolumn{6}{c}{\textit{continued}} \\
-\toprule
-$j$ & $K_{\mathrm{low}}$ & $\|R_{A_{K_{\mathrm{low}}}}\|$ & $M_\infty = \|R_{L_r}\|$ & $\alpha_{\mathrm{high}}$ & $\|R_{A_{K_{\mathrm{high}}}}\|$ \\
-\midrule
-\endhead
-1 & 48 & $4.25 \times 10^{2}$ & $4.25 \times 10^{2}$ & $2.37 \times 10^{-42}$ & $4.25 \times 10^{2}$ \\
-2 & 48 & $1.49 \times 10^{3}$ & $1.49 \times 10^{3}$ & $8.33 \times 10^{-42}$ & $1.49 \times 10^{3}$ \\
-3 & 48 & $4.67 \times 10^{3}$ & $4.67 \times 10^{3}$ & $2.61 \times 10^{-41}$ & $4.67 \times 10^{3}$ \\
-4 & 48 & $1.37 \times 10^{4}$ & $1.37 \times 10^{4}$ & $7.66 \times 10^{-41}$ & $1.37 \times 10^{4}$ \\
-5 & 48 & $3.87 \times 10^{4}$ & $3.87 \times 10^{4}$ & $2.16 \times 10^{-40}$ & $3.87 \times 10^{4}$ \\
-6 & 48 & $1.07 \times 10^{5}$ & $1.07 \times 10^{5}$ & $5.97 \times 10^{-40}$ & $1.07 \times 10^{5}$ \\
-7 & 48 & $2.89 \times 10^{5}$ & $2.91 \times 10^{5}$ & $1.63 \times 10^{-39}$ & $2.91 \times 10^{5}$ \\
-8 & 48 & $7.78 \times 10^{5}$ & $7.92 \times 10^{5}$ & $4.43 \times 10^{-39}$ & $7.92 \times 10^{5}$ \\
-9 & 48 & $2.07 \times 10^{6}$ & $2.18 \times 10^{6}$ & $1.22 \times 10^{-38}$ & $2.18 \times 10^{6}$ \\
-10 & 48 & $5.50 \times 10^{6}$ & $6.33 \times 10^{6}$ & $3.53 \times 10^{-38}$ & $6.33 \times 10^{6}$ \\
-11 & 48 & $1.45 \times 10^{7}$ & $2.22 \times 10^{7}$ & $1.24 \times 10^{-37}$ & $2.22 \times 10^{7}$ \\
-12 & 48 & $2.11 \times 10^{7}$ & $4.21 \times 10^{7}$ & $2.35 \times 10^{-37}$ & $4.21 \times 10^{7}$ \\
-13 & 48 & $2.10 \times 10^{7}$ & $4.18 \times 10^{7}$ & $2.34 \times 10^{-37}$ & $4.18 \times 10^{7}$ \\
-14 & 48 & $2.12 \times 10^{7}$ & $4.24 \times 10^{7}$ & $2.37 \times 10^{-37}$ & $4.24 \times 10^{7}$ \\
-15 & 48 & $2.62 \times 10^{7}$ & $6.91 \times 10^{7}$ & $3.86 \times 10^{-37}$ & $6.91 \times 10^{7}$ \\
-\midrule
-16 & 256 & $1.45 \times 10^{13}$ & $1.45 \times 10^{13}$ & $8.11 \times 10^{-32}$ & $1.45 \times 10^{13}$ \\
-17 & 256 & $9.81 \times 10^{13}$ & $9.81 \times 10^{13}$ & $5.48 \times 10^{-31}$ & $9.81 \times 10^{13}$ \\
-18 & 256 & $6.63 \times 10^{14}$ & $6.63 \times 10^{14}$ & $3.70 \times 10^{-30}$ & $6.63 \times 10^{14}$ \\
-19 & 256 & $4.47 \times 10^{15}$ & $4.47 \times 10^{15}$ & $2.50 \times 10^{-29}$ & $4.47 \times 10^{15}$ \\
-20 & 256 & $3.02 \times 10^{16}$ & $3.02 \times 10^{16}$ & $1.69 \times 10^{-28}$ & $3.02 \times 10^{16}$ \\
-21 & 256 & $2.04 \times 10^{17}$ & $2.04 \times 10^{17}$ & $1.14 \times 10^{-27}$ & $2.04 \times 10^{17}$ \\
-22 & 256 & $1.37 \times 10^{18}$ & $1.37 \times 10^{18}$ & $7.68 \times 10^{-27}$ & $1.37 \times 10^{18}$ \\
-23 & 256 & $9.27 \times 10^{18}$ & $9.27 \times 10^{18}$ & $5.18 \times 10^{-26}$ & $9.27 \times 10^{18}$ \\
-24 & 256 & $6.26 \times 10^{19}$ & $6.26 \times 10^{19}$ & $3.49 \times 10^{-25}$ & $6.26 \times 10^{19}$ \\
-25 & 256 & $4.22 \times 10^{20}$ & $4.22 \times 10^{20}$ & $2.36 \times 10^{-24}$ & $4.22 \times 10^{20}$ \\
-26 & 256 & $2.85 \times 10^{21}$ & $2.85 \times 10^{21}$ & $1.59 \times 10^{-23}$ & $2.85 \times 10^{21}$ \\
-27 & 256 & $1.93 \times 10^{22}$ & $1.93 \times 10^{22}$ & $1.08 \times 10^{-22}$ & $1.93 \times 10^{22}$ \\
-28 & 256 & $1.32 \times 10^{23}$ & $1.32 \times 10^{23}$ & $7.38 \times 10^{-22}$ & $1.32 \times 10^{23}$ \\
-29 & 256 & $9.22 \times 10^{23}$ & $9.22 \times 10^{23}$ & $5.15 \times 10^{-21}$ & $9.22 \times 10^{23}$ \\
-30 & 256 & $6.85 \times 10^{24}$ & $6.85 \times 10^{24}$ & $3.83 \times 10^{-20}$ & $6.85 \times 10^{24}$ \\
-31 & 256 & $6.30 \times 10^{25}$ & $6.30 \times 10^{25}$ & $3.52 \times 10^{-19}$ & $6.30 \times 10^{25}$ \\
-32 & 256 & $9.09 \times 10^{27}$ & $9.09 \times 10^{27}$ & $5.08 \times 10^{-17}$ & $9.09 \times 10^{27}$ \\
-33 & 256 & $4.62 \times 10^{26}$ & $4.62 \times 10^{26}$ & $2.58 \times 10^{-18}$ & $4.62 \times 10^{26}$ \\
-34 & 256 & $3.11 \times 10^{27}$ & $3.11 \times 10^{27}$ & $1.74 \times 10^{-17}$ & $3.11 \times 10^{27}$ \\
-35 & 256 & $2.10 \times 10^{28}$ & $2.10 \times 10^{28}$ & $1.17 \times 10^{-16}$ & $2.10 \times 10^{28}$ \\
-\midrule
-36 & 256 & $1.41 \times 10^{29}$ & $1.41 \times 10^{29}$ & $7.90 \times 10^{-16}$ & $1.41 \times 10^{29}$ \\
-37 & 256 & $9.54 \times 10^{29}$ & $9.54 \times 10^{29}$ & $5.33 \times 10^{-15}$ & $9.54 \times 10^{29}$ \\
-38 & 256 & $6.43 \times 10^{30}$ & $6.43 \times 10^{30}$ & $3.59 \times 10^{-14}$ & $6.43 \times 10^{30}$ \\
-39 & 256 & $4.33 \times 10^{31}$ & $4.33 \times 10^{31}$ & $2.42 \times 10^{-13}$ & $4.33 \times 10^{31}$ \\
-40 & 256 & $2.92 \times 10^{32}$ & $2.92 \times 10^{32}$ & $1.63 \times 10^{-12}$ & $2.92 \times 10^{32}$ \\
-41 & 256 & $1.97 \times 10^{33}$ & $1.97 \times 10^{33}$ & $1.10 \times 10^{-11}$ & $1.97 \times 10^{33}$ \\
-42 & 256 & $1.33 \times 10^{34}$ & $1.33 \times 10^{34}$ & $7.41 \times 10^{-11}$ & $1.33 \times 10^{34}$ \\
-43 & 256 & $8.93 \times 10^{34}$ & $8.93 \times 10^{34}$ & $4.99 \times 10^{-10}$ & $8.94 \times 10^{34}$ \\
-44 & 256 & $6.02 \times 10^{35}$ & $6.02 \times 10^{35}$ & $3.36 \times 10^{-9}$ & $6.02 \times 10^{35}$ \\
-45 & 256 & $4.06 \times 10^{36}$ & $4.06 \times 10^{36}$ & $2.27 \times 10^{-8}$ & $4.06 \times 10^{36}$ \\
-46 & 256 & $2.73 \times 10^{37}$ & $2.73 \times 10^{37}$ & $1.53 \times 10^{-7}$ & $2.73 \times 10^{37}$ \\
-47 & 256 & $1.84 \times 10^{38}$ & $1.84 \times 10^{38}$ & $1.03 \times 10^{-6}$ & $1.84 \times 10^{38}$ \\
-48 & 256 & $1.24 \times 10^{39}$ & $1.24 \times 10^{39}$ & $6.93 \times 10^{-6}$ & $1.24 \times 10^{39}$ \\
-49 & 256 & $8.35 \times 10^{39}$ & $8.35 \times 10^{39}$ & $4.66 \times 10^{-5}$ & $8.35 \times 10^{39}$ \\
-50 & 256 & $5.62 \times 10^{40}$ & $5.63 \times 10^{40}$ & $3.14 \times 10^{-4}$ & $5.63 \times 10^{40}$ \\
-\bottomrule
-\end{longtable}
-
-\begin{theorem}[Rigorous spectral certification of the GKW operator]
-\label{thm:two-stage}
-Let $L_r : H^2(D_r) \to H^2(D_r)$ be the GKW transfer operator for $s=1$,
-$r = 1$.  The first $50$ eigenvalues $\lambda_1, \ldots, \lambda_{50}$
-(ordered by decreasing modulus) are simple: all $50$ excluding circles
-$\Gamma_j \subset \rho(L_r)$ are certified via the two-stage resolvent method
-(Table~\ref{tab:two-stage-results}).  For the first $35$ eigenvalues,
-the Newton--Kantorovich argument at $K = 256$ yields tight eigenpair enclosures:
-\begin{enumerate}
-
-\item $\lambda_{1}^* \in B(1.000000000000,\; 7.40 \times 10^{-45})$, \quad $\|P_{L_r}(\Gamma_{1}) - P_{A_{256}}(\Gamma_{1})\| \leq 1.01 \times 10^{-41}$
-\item $\lambda_{2}^* \in B(-0.303663002899,\; 2.33 \times 10^{-44})$, \quad $\|P_{L_r}(\Gamma_{2}) - P_{A_{256}}(\Gamma_{2})\| \leq 3.77 \times 10^{-41}$
-\item $\lambda_{3}^* \in B(0.100884509293,\; 7.32 \times 10^{-44})$, \quad $\|P_{L_r}(\Gamma_{3}) - P_{A_{256}}(\Gamma_{3})\| \leq 1.23 \times 10^{-40}$
-\item $\lambda_{4}^* \in B(-0.035496159022,\; 2.17 \times 10^{-43})$, \quad $\|P_{L_r}(\Gamma_{4}) - P_{A_{256}}(\Gamma_{4})\| \leq 3.73 \times 10^{-40}$
-\item $\lambda_{5}^* \in B(0.012843790362,\; 6.22 \times 10^{-43})$, \quad $\|P_{L_r}(\Gamma_{5}) - P_{A_{256}}(\Gamma_{5})\| \leq 1.08 \times 10^{-39}$
-\item $\lambda_{6}^* \in B(-0.004717777512,\; 1.75 \times 10^{-42})$, \quad $\|P_{L_r}(\Gamma_{6}) - P_{A_{256}}(\Gamma_{6})\| \leq 3.01 \times 10^{-39}$
-\item $\lambda_{7}^* \in B(0.001748675124,\; 4.85 \times 10^{-42})$, \quad $\|P_{L_r}(\Gamma_{7}) - P_{A_{256}}(\Gamma_{7})\| \leq 8.29 \times 10^{-39}$
-\item $\lambda_{8}^* \in B(-0.0006520209,\; 1.33 \times 10^{-41})$, \quad $\|P_{L_r}(\Gamma_{8}) - P_{A_{256}}(\Gamma_{8})\| \leq 2.29 \times 10^{-38}$
-\item $\lambda_{9}^* \in B(0.0002441315,\; 3.63 \times 10^{-41})$, \quad $\|P_{L_r}(\Gamma_{9}) - P_{A_{256}}(\Gamma_{9})\| \leq 6.49 \times 10^{-38}$
-\item $\lambda_{10}^* \in B(-0.00009168908,\; 9.85 \times 10^{-41})$, \quad $\|P_{L_r}(\Gamma_{10}) - P_{A_{256}}(\Gamma_{10})\| \leq 2.05 \times 10^{-37}$
-\item $\lambda_{11}^* \in B(0.00003451655,\; 2.66 \times 10^{-40})$, \quad $\|P_{L_r}(\Gamma_{11}) - P_{A_{256}}(\Gamma_{11})\| \leq 9.48 \times 10^{-37}$
-\item $\lambda_{12}^* \in B(-0.00001301770,\; 7.16 \times 10^{-40})$, \quad $\|P_{L_r}(\Gamma_{12}) - P_{A_{256}}(\Gamma_{12})\| \leq 2.34 \times 10^{-36}$
-\item $\lambda_{13}^* \in B(0.000004916782,\; 1.92 \times 10^{-39})$, \quad $\|P_{L_r}(\Gamma_{13}) - P_{A_{256}}(\Gamma_{13})\| \leq 2.31 \times 10^{-36}$
-\item $\lambda_{14}^* \in B(-0.000001859307,\; 5.15 \times 10^{-39})$, \quad $\|P_{L_r}(\Gamma_{14}) - P_{A_{256}}(\Gamma_{14})\| \leq 2.38 \times 10^{-36}$
-\item $\lambda_{15}^* \in B(0.0000007038113,\; 1.38 \times 10^{-38})$, \quad $\|P_{L_r}(\Gamma_{15}) - P_{A_{256}}(\Gamma_{15})\| \leq 5.36 \times 10^{-36}$
-\item $\lambda_{16}^* \in B(-0.0000002666413,\; 3.67 \times 10^{-38})$, \quad $\|P_{L_r}(\Gamma_{16}) - P_{A_{256}}(\Gamma_{16})\| \leq 1.34 \times 10^{-25}$
-\item $\lambda_{17}^* \in B(0.0000001010906,\; 9.78 \times 10^{-38})$, \quad $\|P_{L_r}(\Gamma_{17}) - P_{A_{256}}(\Gamma_{17})\| \leq 2.33 \times 10^{-24}$
-\item $\lambda_{18}^* \in B(-3.834970e-8,\; 2.60 \times 10^{-37})$, \quad $\|P_{L_r}(\Gamma_{18}) - P_{A_{256}}(\Gamma_{18})\| \leq 4.02 \times 10^{-23}$
-\item $\lambda_{19}^* \in B(1.455614e-8,\; 6.91 \times 10^{-37})$, \quad $\|P_{L_r}(\Gamma_{19}) - P_{A_{256}}(\Gamma_{19})\| \leq 6.96 \times 10^{-22}$
-\item $\lambda_{20}^* \in B(-5.527568e-9,\; 1.84 \times 10^{-36})$, \quad $\|P_{L_r}(\Gamma_{20}) - P_{A_{256}}(\Gamma_{20})\| \leq 1.20 \times 10^{-20}$
-\item $\lambda_{21}^* \in B(2.099914e-9,\; 4.87 \times 10^{-36})$, \quad $\|P_{L_r}(\Gamma_{21}) - P_{A_{256}}(\Gamma_{21})\| \leq 2.08 \times 10^{-19}$
-\item $\lambda_{22}^* \in B(-7.980458e-10,\; 1.29 \times 10^{-35})$, \quad $\|P_{L_r}(\Gamma_{22}) - P_{A_{256}}(\Gamma_{22})\| \leq 3.60 \times 10^{-18}$
-\item $\lambda_{23}^* \in B(3.033863e-10,\; 3.41 \times 10^{-35})$, \quad $\|P_{L_r}(\Gamma_{23}) - P_{A_{256}}(\Gamma_{23})\| \leq 6.23 \times 10^{-17}$
-\item $\lambda_{24}^* \in B(-1.153695e-10,\; 9.02 \times 10^{-35})$, \quad $\|P_{L_r}(\Gamma_{24}) - P_{A_{256}}(\Gamma_{24})\| \leq 1.08 \times 10^{-15}$
-\item $\lambda_{25}^* \in B(4.388345e-11,\; 2.38 \times 10^{-34})$, \quad $\|P_{L_r}(\Gamma_{25}) - P_{A_{256}}(\Gamma_{25})\| \leq 1.87 \times 10^{-14}$
-\item $\lambda_{26}^* \in B(-1.669605e-11,\; 6.29 \times 10^{-34})$, \quad $\|P_{L_r}(\Gamma_{26}) - P_{A_{256}}(\Gamma_{26})\| \leq 3.25 \times 10^{-13}$
-\item $\lambda_{27}^* \in B(6.353612e-12,\; 1.66 \times 10^{-33})$, \quad $\|P_{L_r}(\Gamma_{27}) - P_{A_{256}}(\Gamma_{27})\| \leq 5.67 \times 10^{-12}$
-\item $\lambda_{28}^* \in B(-2.418317e-12,\; 4.38 \times 10^{-33})$, \quad $\|P_{L_r}(\Gamma_{28}) - P_{A_{256}}(\Gamma_{28})\| \leq 1.01 \times 10^{-10}$
-\item $\lambda_{29}^* \in B(9.206274e-13,\; 1.16 \times 10^{-32})$, \quad $\|P_{L_r}(\Gamma_{29}) - P_{A_{256}}(\Gamma_{29})\| \leq 1.87 \times 10^{-9}$
-\item $\lambda_{30}^* \in B(-3.505309e-13,\; 3.06 \times 10^{-32})$, \quad $\|P_{L_r}(\Gamma_{30}) - P_{A_{256}}(\Gamma_{30})\| \leq 3.93 \times 10^{-8}$
-\item $\lambda_{31}^* \in B(1.334857e-13,\; 8.08 \times 10^{-32})$, \quad $\|P_{L_r}(\Gamma_{31}) - P_{A_{256}}(\Gamma_{31})\| \leq 1.26 \times 10^{-6}$
-\item $\lambda_{32}^* \in B(-5.083983e-14,\; 2.14 \times 10^{-31})$, \quad $\|P_{L_r}(\Gamma_{32}) - P_{A_{256}}(\Gamma_{32})\| \leq 1.00 \times 10^{-2}$
-\item $\lambda_{33}^* \in B(1.936554e-14,\; 5.63 \times 10^{-31})$, \quad $\|P_{L_r}(\Gamma_{33}) - P_{A_{256}}(\Gamma_{33})\| \leq 9.86 \times 10^{-6}$
-\item $\lambda_{34}^* \in B(-7.377470e-15,\; 1.52 \times 10^{-30})$, \quad $\|P_{L_r}(\Gamma_{34}) - P_{A_{256}}(\Gamma_{34})\| \leq 1.71 \times 10^{-4}$
-\item $\lambda_{35}^* \in B(2.810825e-15,\; 5.55 \times 10^{-30})$, \quad $\|P_{L_r}(\Gamma_{35}) - P_{A_{256}}(\Gamma_{35})\| \leq 2.96 \times 10^{-3}$
-
-\end{enumerate}
-Here $B(c, r)$ denotes the closed ball $\{z \in \mathbb{C} : |z - c| \leq r\}$,
-and $\Gamma_j$ is the excluding circle of radius listed in Table~\ref{tab:two-stage-results}
-centered at $\hat\lambda_j$.
-Eigenvalues $36$--$50$ are certified to be simple (resolvent is finite on $\Gamma_j$)
-but the NK radius is infinite at $K = 256$; at $K = 512$ (1024-bit precision),
-all $50$ eigenvalues have finite NK-type enclosures (Table~\ref{tab:spectral-coefficients}).
-
-\medskip\noindent
-\textbf{Method.}
-For $j = 1, \ldots, 15$, Stage~1 certifies that $\Gamma_j \subset \rho(L_r)$ by verifying
-$\alpha_1 = \varepsilon_{K_{\mathrm{low}}} \cdot \|R_{A_{K_{\mathrm{low}}}}(z)\|_{(\Gamma_j)} < 1$
-via resolvent sampling with $256$ points on $\Gamma_j$, using the Galerkin matrix of size
-$K_{\mathrm{low}} + 1 = 49$.
-For $j = 16, \ldots, 50$, the Schur direct method at $K = 256$ provides resolvent certification
-via block triangular structure of the certified Schur form, without resolvent sampling.
-Stage~2 applies a Newton--Kantorovich defect-based argument at $K_{\mathrm{high}} = 256$
-($\varepsilon_{256} \approx 5.59 \times 10^{-45}$) to obtain tight eigenpair enclosures.
-The Riesz projector error is bounded via
-$\|P_{L_r} - P_{A_{K_{\mathrm{high}}}}\| \leq \frac{|\Gamma_j|}{2\pi} \cdot
-\frac{\|R_{A_{K_{\mathrm{high}}}}\|^2 \cdot \varepsilon_{K_{\mathrm{high}}}}{1 - \varepsilon_{K_{\mathrm{high}}} \cdot \|R_{A_{K_{\mathrm{high}}}}\|}$,
-where $\|R_{A_{K_{\mathrm{high}}}}\|$ is obtained from $M_\infty$ by reverse perturbation.
-The tail resolvent on the separating circle gives
-$\|R_{L_r}\|_{(\Gamma_{\mathrm{tail}})} \leq 6.06 \times 10^{41}$
-with effective spectral radius $\rho_{\mathrm{tail}} \approx 1.01 \times 10^{-21}$.
-All scalar bounds use directed rounding to ensure rigor.
-\end{theorem}
-
-\clearpage
-\section*{Rigorous Spectral Expansion}
-
-Since all $50$ eigenvalues are certified to be simple (Theorem~\ref{thm:two-stage}),
-each eigenvalue $\lambda_j$ has a rank-one Riesz projector
-$P_j = v_j \otimes \ell_j$,
-where $v_j$ is the right eigenvector ($\|v_j\|_2 = 1$) and $\ell_j$ the left (dual) eigenvector,
-normalized so that $\ell_j(v_j) = 1$.
-The spectral expansion of $L^n$ applied to the constant function $\mathbf{1}$ is
-\begin{equation}
-\label{eq:spectral-expansion}
-L^n \mathbf{1} = \sum_{j=1}^{N} \lambda_j^n \, \ell_j(\mathbf{1}) \, v_j + R_N(n),
-\end{equation}
-where $\ell_j(\mathbf{1}) = \langle P_j(\mathbf{1}), v_j \rangle$ is the spectral coefficient
-and $R_N(n)$ is bounded by $|\lambda_{N+1}|^n$ times the tail projector norm.
-
-\medskip\noindent
-\textbf{Computation of $\ell_j(\mathbf{1})$ at $K = 256$.}
-The GKW matrix $A_{256}$ is built in high-precision arithmetic (ArbNumerics, 512 bits)
-and rigorously converted to a \texttt{BallMatrix} with BigFloat centers.
-A direct BigFloat Schur decomposition $A = Q T Q'$ is computed via
-\texttt{GenericSchur.jl}, achieving residual $\|A - QTQ'\|_2 \leq 2.82 \times 10^{-24}$
-(before refinement) and orthogonality defect $\|Q'Q - I\|_2 \leq 1.75 \times 10^{-153}$.
-The total Schur enclosure error is
-$\|E\| = \|A_{\mathrm{true}} - QTQ'\|_2 \leq 4.96 \times 10^{-154}$.
-For each eigenvalue $\lambda_j$, a BigFloat \texttt{ordschur} reorders the target eigenvalue
-to position $(1,1)$, and the left eigenvector functional $\ell_j$ is recovered
-via Sylvester equation: with $T = \bigl[\begin{smallmatrix} \lambda_j & T_{12} \\ 0 & T_{22}\end{smallmatrix}\bigr]$,
-the solution $z_0 = (T_{22} - \lambda_j I)^{-1} w_{\mathrm{rest}}$ gives
-$\ell_j(\mathbf{1}) = w_1 - T_{12} \cdot z_0$,
-where $w = Q_{1,:}$ is the first row of the reordered~$Q$.
-The certified error $\delta$ accounts for the Sylvester residual,
-the Schur perturbation $\|E\|$, and the NK eigenvector error:
-$\delta \leq \delta_{\mathrm{Sylv}} + \delta_{\mathrm{pert}} + \delta_{\mathrm{NK}}$.
-All $35$ coefficients ($j = 1, \ldots, 35$) are certified with $|\ell_j(\mathbf{1})| > \delta$
-at $K = 256$.
-
-\medskip\noindent
-\textbf{Computation of $\ell_j(\mathbf{1})$ at $K = 512$.}
-At $K = 512$ with 1024-bit precision ($\approx 308$ decimal digits),
-the Schur enclosure error drops to
-$\|E\| \leq 8.64 \times 10^{-163}$,
-and all $50$ coefficients are sign-certified with radii at the $10^{-128}$--$10^{-162}$ level.
-This provides independent confirmation of the $K = 256$ results and extends
-certification to eigenvalues $36$--$50$.
-
-\begin{longtable}{rllll}
-\caption{Rigorous spectral expansion coefficients $\ell_j(\mathbf{1})$ for the first $50$ eigenvalues.
-Computed via BigFloat Schur decomposition (GenericSchur.jl) with Sylvester-based Riesz projector recovery.
-At $K = 256$ (512-bit precision), $\|E\| \leq 4.96 \times 10^{-154}$;
-at $K = 512$ (1024-bit precision), $\|E\| \leq 8.64 \times 10^{-163}$.
-All $50$ coefficients are sign-certified at $K = 512$.
-At $K = 256$, the first $35$ are certified; eigenvalues $36$--$50$ require $K = 512$.}
-\label{tab:spectral-coefficients}\\
-\toprule
-$j$ & $\hat\lambda_j$ & $\ell_j(\mathbf{1})$ & $\pm\;\delta$ ($K\!=\!256$) & $\pm\;\delta$ ($K\!=\!512$) \\
-\midrule
-\endfirsthead
-\multicolumn{5}{c}{\textit{continued}} \\
-\toprule
-$j$ & $\hat\lambda_j$ & $\ell_j(\mathbf{1})$ & $\pm\;\delta$ ($K\!=\!256$) & $\pm\;\delta$ ($K\!=\!512$) \\
-\midrule
-\endhead
-1 & $+1.000000000000e+00$ & $+8.32940370215781e-01$ & $1.58 \times 10^{-44}$ & $6.81 \times 10^{-162}$ \\
-2 & $-3.036630028987e-01$ & $+4.51205768373325e-01$ & $5.33 \times 10^{-44}$ & $6.23 \times 10^{-161}$ \\
-3 & $+1.008845092931e-01$ & $-2.01939874212917e-01$ & $1.76 \times 10^{-43}$ & $4.47 \times 10^{-160}$ \\
-4 & $-3.549615902166e-02$ & $+8.74023929762093e-02$ & $5.45 \times 10^{-43}$ & $2.61 \times 10^{-159}$ \\
-5 & $+1.284379036244e-02$ & $-3.69461611135829e-02$ & $1.61 \times 10^{-42}$ & $1.35 \times 10^{-158}$ \\
-6 & $-4.717777511571e-03$ & $+1.53479541614426e-02$ & $4.62 \times 10^{-42}$ & $6.52 \times 10^{-158}$ \\
-7 & $+1.748675124306e-03$ & $-6.29498041995732e-03$ & $1.30 \times 10^{-41}$ & $3.04 \times 10^{-157}$ \\
-8 & $-6.520208583205e-04$ & $+2.55742091478648e-03$ & $3.62 \times 10^{-41}$ & $1.39 \times 10^{-156}$ \\
-9 & $+2.441314655245e-04$ & $-1.03141519171637e-03$ & $9.97 \times 10^{-41}$ & $6.30 \times 10^{-156}$ \\
-10 & $-9.168908376859e-05$ & $+4.13579574474742e-04$ & $2.73 \times 10^{-40}$ & $2.86 \times 10^{-155}$ \\
-11 & $+3.451654616385e-05$ & $-1.65067361989440e-04$ & $7.42 \times 10^{-40}$ & $1.30 \times 10^{-154}$ \\
-12 & $-1.301769787702e-05$ & $+6.56291175639149e-05$ & $2.01 \times 10^{-39}$ & $5.90 \times 10^{-154}$ \\
-13 & $+4.916782302464e-06$ & $-2.60097167432892e-05$ & $5.41 \times 10^{-39}$ & $2.69 \times 10^{-153}$ \\
-14 & $-1.859307351509e-06$ & $+1.02798813808483e-05$ & $1.45 \times 10^{-38}$ & $1.23 \times 10^{-152}$ \\
-15 & $+7.038113430870e-07$ & $-4.05340297027246e-06$ & $3.90 \times 10^{-38}$ & $5.67 \times 10^{-152}$ \\
-16 & $-2.666413434480e-07$ & $+1.59501183990722e-06$ & $1.04 \times 10^{-37}$ & $2.61 \times 10^{-151}$ \\
-17 & $+1.010905532215e-07$ & $-6.26511706515095e-07$ & $2.78 \times 10^{-37}$ & $1.21 \times 10^{-150}$ \\
-18 & $-3.834969795027e-08$ & $+2.45700158169347e-07$ & $7.40 \times 10^{-37}$ & $5.59 \times 10^{-150}$ \\
-19 & $+1.455613838668e-08$ & $-9.62205238780812e-08$ & $1.97 \times 10^{-36}$ & $2.59 \times 10^{-149}$ \\
-20 & $-5.527567937998e-09$ & $+3.76339163951678e-08$ & $5.23 \times 10^{-36}$ & $1.20 \times 10^{-148}$ \\
-\midrule
-21 & $+2.099913582973e-09$ & $-1.47026133408206e-08$ & $1.39 \times 10^{-35}$ & $5.60 \times 10^{-148}$ \\
-22 & $-7.980457682720e-10$ & $+5.73798579791060e-09$ & $3.67 \times 10^{-35}$ & $2.61 \times 10^{-147}$ \\
-23 & $+3.033862949099e-10$ & $-2.23724920262289e-09$ & $9.72 \times 10^{-35}$ & $1.22 \times 10^{-146}$ \\
-24 & $-1.153695418145e-10$ & $+8.71553784016608e-10$ & $2.57 \times 10^{-34}$ & $5.68 \times 10^{-146}$ \\
-25 & $+4.388345011398e-11$ & $-3.39257629140884e-10$ & $6.79 \times 10^{-34}$ & $2.65 \times 10^{-145}$ \\
-26 & $-1.669605215117e-11$ & $+1.31961632720274e-10$ & $1.79 \times 10^{-33}$ & $1.24 \times 10^{-144}$ \\
-27 & $+6.353612420983e-12$ & $-5.12946787975072e-11$ & $4.73 \times 10^{-33}$ & $5.81 \times 10^{-144}$ \\
-28 & $-2.418316847595e-12$ & $+1.99262166328106e-11$ & $1.25 \times 10^{-32}$ & $2.72 \times 10^{-143}$ \\
-29 & $+9.206274200576e-13$ & $-7.73614043768573e-12$ & $3.29 \times 10^{-32}$ & $1.28 \times 10^{-142}$ \\
-30 & $-3.505309354594e-13$ & $+3.00184266520592e-12$ & $8.68 \times 10^{-32}$ & $5.98 \times 10^{-142}$ \\
-31 & $+1.334857144144e-13$ & $-1.16420917757507e-12$ & $2.29 \times 10^{-31}$ & $2.81 \times 10^{-141}$ \\
-32 & $-5.083983109741e-14$ & $+4.51302331569764e-13$ & $6.06 \times 10^{-31}$ & $1.32 \times 10^{-140}$ \\
-33 & $+1.936554388309e-14$ & $-1.74867968492117e-13$ & $1.59 \times 10^{-30}$ & $6.19 \times 10^{-140}$ \\
-34 & $-7.377470464407e-15$ & $+6.77283674309037e-14$ & $4.30 \times 10^{-30}$ & $2.91 \times 10^{-139}$ \\
-35 & $+2.810824572326e-15$ & $-2.62215963077330e-14$ & $1.57 \times 10^{-29}$ & $1.37 \times 10^{-138}$ \\
-\midrule
-36 & $-1.071038650116e-15$ & $+1.01481167697676e-14$ & $\infty$ & $6.44 \times 10^{-138}$ \\
-37 & $+4.081489263636e-16$ & $-3.92607356768238e-15$ & $\infty$ & $3.03 \times 10^{-137}$ \\
-38 & $-1.555505453238e-16$ & $+1.51839998678424e-15$ & $\infty$ & $1.43 \times 10^{-136}$ \\
-39 & $+5.928724623947e-17$ & $-5.87051535382839e-16$ & $\infty$ & $6.72 \times 10^{-136}$ \\
-40 & $-2.259881129772e-17$ & $+2.26900510520210e-16$ & $\infty$ & $3.17 \times 10^{-135}$ \\
-41 & $+8.614744429760e-18$ & $-8.76739032210825e-17$ & $\infty$ & $1.49 \times 10^{-134}$ \\
-42 & $-3.284201293216e-18$ & $+3.38677844278173e-17$ & $\infty$ & $7.03 \times 10^{-134}$ \\
-43 & $+1.252119972642e-18$ & $-1.30794758800253e-17$ & $\infty$ & $3.32 \times 10^{-133}$ \\
-44 & $-4.774075699358e-19$ & $+5.04993929176121e-18$ & $\infty$ & $1.56 \times 10^{-132}$ \\
-45 & $+1.820364445677e-19$ & $-1.94930160255074e-18$ & $\infty$ & $7.38 \times 10^{-132}$ \\
-46 & $-6.941473812971e-20$ & $+7.52269541587240e-19$ & $\infty$ & $3.48 \times 10^{-131}$ \\
-47 & $+2.647086022847e-20$ & $-2.90250965033080e-19$ & $\infty$ & $1.64 \times 10^{-130}$ \\
-48 & $-1.009499834005e-20$ & $+1.11965328336240e-19$ & $\infty$ & $7.76 \times 10^{-130}$ \\
-49 & $+3.850039422492e-21$ & $-4.31824051567987e-20$ & $\infty$ & $3.67 \times 10^{-129}$ \\
-50 & $-1.468398058166e-21$ & $+1.66512542261763e-20$ & $\infty$ & $1.73 \times 10^{-128}$ \\
-\bottomrule
-\end{longtable}
-
-\clearpage
-\subsection*{Eigenfunctions}
-
-The following figures show the eigenfunctions $v_j(x)$ evaluated on $[0.01, 0.99]$
-in the shifted monomial basis $\{(x-1)^k\}_{k=0}^{K}$, with $K = 512$ (1024-bit precision).
-Each batch of $10$ eigenfunctions is plotted in a $2\times 5$ grid.
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=\textwidth]{eigenfunctions_1_10.pdf}
-\caption{Eigenfunctions $v_1, \ldots, v_{10}$. The invariant density $v_1$ (top left)
-is positive; higher eigenfunctions oscillate with increasing frequency.
-Each panel shows $\lambda_j$ and $\ell_j(\mathbf{1})$.}
-\label{fig:eigenfunctions-1-10}
-\end{figure}
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=\textwidth]{eigenfunctions_11_20.pdf}
-\caption{Eigenfunctions $v_{11}, \ldots, v_{20}$.
-Eigenvalues $|\lambda_j| \sim 10^{-5}$--$10^{-9}$;
-these modes decay rapidly under iteration.}
-\label{fig:eigenfunctions-11-20}
-\end{figure}
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=\textwidth]{eigenfunctions_21_30.pdf}
-\caption{Eigenfunctions $v_{21}, \ldots, v_{30}$.
-Eigenvalues $|\lambda_j| \sim 10^{-9}$--$10^{-13}$.}
-\label{fig:eigenfunctions-21-30}
-\end{figure}
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=\textwidth]{eigenfunctions_31_40.pdf}
-\caption{Eigenfunctions $v_{31}, \ldots, v_{40}$.
-Eigenvalues $|\lambda_j| \sim 10^{-13}$--$10^{-17}$.}
-\label{fig:eigenfunctions-31-40}
-\end{figure}
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=\textwidth]{eigenfunctions_41_50.pdf}
-\caption{Eigenfunctions $v_{41}, \ldots, v_{50}$.
-Eigenvalues $|\lambda_j| \sim 10^{-17}$--$10^{-21}$.}
-\label{fig:eigenfunctions-41-50}
-\end{figure}
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=0.85\textwidth]{eigenfunctions_1_10_overlay.pdf}
-\caption{Eigenfunctions $v_1, \ldots, v_{10}$ overlaid with Markov partition
-(vertical lines at $x = 1/n$, $n = 2, \ldots, 10$).}
-\label{fig:eigenfunctions-1-10-overlay}
-\end{figure}
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=0.85\textwidth]{eigenfunctions_11_20_overlay.pdf}
-\caption{Eigenfunctions $v_{11}, \ldots, v_{20}$ overlaid with Markov partition.}
-\label{fig:eigenfunctions-11-20-overlay}
-\end{figure}
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=0.85\textwidth]{eigenfunctions_21_30_overlay.pdf}
-\caption{Eigenfunctions $v_{21}, \ldots, v_{30}$ overlaid with Markov partition.}
-\label{fig:eigenfunctions-21-30-overlay}
-\end{figure}
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=0.85\textwidth]{eigenfunctions_31_40_overlay.pdf}
-\caption{Eigenfunctions $v_{31}, \ldots, v_{40}$ overlaid with Markov partition.}
-\label{fig:eigenfunctions-31-40-overlay}
-\end{figure}
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=0.85\textwidth]{eigenfunctions_41_50_overlay.pdf}
-\caption{Eigenfunctions $v_{41}, \ldots, v_{50}$ overlaid with Markov partition.}
-\label{fig:eigenfunctions-41-50-overlay}
-\end{figure}
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=0.85\textwidth]{eigenfunctions_all_overlay.pdf}
-\caption{All $50$ eigenfunctions overlaid, with Gauss map Markov partition
-(vertical dotted lines at $x = 1/n$, $n = 2, \ldots, 10$).}
-\label{fig:eigenfunctions-all-overlay}
-\end{figure}
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=0.85\textwidth]{spectral_approximant.pdf}
-\caption{Spectral approximant $S_{50}(n, x) = \sum_{j=1}^{50} \lambda_j^n \, \ell_j(\mathbf{1}) \, v_j(x)$
-for $n = 0, 1, 2, 5, 10$.  At $n = 0$ the sum reconstructs the constant function~$\mathbf{1}$;
-at $n = 1$ it approximates the transfer operator applied to~$\mathbf{1}$;
-for large~$n$ it converges to $\lambda_1^n \, \ell_1(\mathbf{1}) \, v_1(x)$.}
-\label{fig:spectral-approximant}
-\end{figure}
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=0.85\textwidth]{spectral_convergence.pdf}
-\caption{Convergence of $S_{50}(n, x) / \lambda_1^n$ to the invariant density
-$\ell_1(\mathbf{1}) \, v_1(x)$ (dashed black).
-The spectral gap $|\lambda_2 / \lambda_1| \approx 0.304$ governs the rate of convergence.}
-\label{fig:spectral-convergence}
-\end{figure}
-
-\clearpage
 \subsection*{Eigenvector Coefficients $[v_j]_k$}
 
 The following tables list the first $50$ coefficients of each unit-norm
@@ -540,10 +10,10 @@ eigenvector $v_j$ in the shifted monomial basis $\{(w-1)^k\}_{k=0}^{K}$.
 The $\ell^2$ error $\|\hat{v}_j - v_j\|_2 \leq \delta_j$ shown for each
 eigenvector is controlled by the Schur orthogonality defect and the
 reconstruction error from the ordschur + Sylvester pipeline
-(see Tables~\ref{tab:spectral-coefficients} and~\ref{tab:spectral-data-50}).
-Eigenvectors at $K = 512$ (1024-bit precision) achieve radii $\sim 10^{-162}$--$10^{-128}$.
+(see Table~\ref{S-tab:spectral-data-K512}).
+Eigenvectors at $K = 512$ (1024-bit precision) achieve radii $\sim 10^{-162}$--$10^{-135}$.
 
-\paragraph{$j = 1$: $\lambda_{1} = 1.000000e+00$, \quad $\ell_{1}(\mathbf{1}) = +8.329404e-01$, \quad $\|\hat{v}_{1} - v_{1}\|_2 \leq 6.81e-162$}
+\paragraph{$j = 1$: $\lambda_{1} = 1.000000e+00$, \quad $\ell_{1}(\mathbf{1}) = +8.329404e-01$, \quad $\|\hat{v}_{1} - v_{1}\|_2 \leq 3.62e-162$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -580,7 +50,7 @@ $k$ & $[v_{1}]_k$ & $k$ & $[v_{1}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 2$: $\lambda_{2} = -3.036630e-01$, \quad $\ell_{2}(\mathbf{1}) = +4.512058e-01$, \quad $\|\hat{v}_{2} - v_{2}\|_2 \leq 6.23e-161$}
+\paragraph{$j = 2$: $\lambda_{2} = -3.036630e-01$, \quad $\ell_{2}(\mathbf{1}) = +4.512058e-01$, \quad $\|\hat{v}_{2} - v_{2}\|_2 \leq 2.00e-161$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -617,7 +87,7 @@ $k$ & $[v_{2}]_k$ & $k$ & $[v_{2}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 3$: $\lambda_{3} = 1.008845e-01$, \quad $\ell_{3}(\mathbf{1}) = -2.019399e-01$, \quad $\|\hat{v}_{3} - v_{3}\|_2 \leq 4.47e-160$}
+\paragraph{$j = 3$: $\lambda_{3} = 1.008845e-01$, \quad $\ell_{3}(\mathbf{1}) = -2.019399e-01$, \quad $\|\hat{v}_{3} - v_{3}\|_2 \leq 9.37e-161$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -654,7 +124,7 @@ $k$ & $[v_{3}]_k$ & $k$ & $[v_{3}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 4$: $\lambda_{4} = -3.549616e-02$, \quad $\ell_{4}(\mathbf{1}) = +8.740239e-02$, \quad $\|\hat{v}_{4} - v_{4}\|_2 \leq 2.61e-159$}
+\paragraph{$j = 4$: $\lambda_{4} = -3.549616e-02$, \quad $\ell_{4}(\mathbf{1}) = +8.740239e-02$, \quad $\|\hat{v}_{4} - v_{4}\|_2 \leq 3.83e-160$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -691,7 +161,7 @@ $k$ & $[v_{4}]_k$ & $k$ & $[v_{4}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 5$: $\lambda_{5} = 1.284379e-02$, \quad $\ell_{5}(\mathbf{1}) = -3.694616e-02$, \quad $\|\hat{v}_{5} - v_{5}\|_2 \leq 1.35e-158$}
+\paragraph{$j = 5$: $\lambda_{5} = 1.284379e-02$, \quad $\ell_{5}(\mathbf{1}) = -3.694616e-02$, \quad $\|\hat{v}_{5} - v_{5}\|_2 \leq 1.45e-159$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -728,7 +198,7 @@ $k$ & $[v_{5}]_k$ & $k$ & $[v_{5}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 6$: $\lambda_{6} = -4.717778e-03$, \quad $\ell_{6}(\mathbf{1}) = +1.534795e-02$, \quad $\|\hat{v}_{6} - v_{6}\|_2 \leq 6.52e-158$}
+\paragraph{$j = 6$: $\lambda_{6} = -4.717778e-03$, \quad $\ell_{6}(\mathbf{1}) = +1.534795e-02$, \quad $\|\hat{v}_{6} - v_{6}\|_2 \leq 5.27e-159$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -765,7 +235,7 @@ $k$ & $[v_{6}]_k$ & $k$ & $[v_{6}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 7$: $\lambda_{7} = 1.748675e-03$, \quad $\ell_{7}(\mathbf{1}) = -6.294980e-03$, \quad $\|\hat{v}_{7} - v_{7}\|_2 \leq 3.04e-157$}
+\paragraph{$j = 7$: $\lambda_{7} = 1.748675e-03$, \quad $\ell_{7}(\mathbf{1}) = -6.294980e-03$, \quad $\|\hat{v}_{7} - v_{7}\|_2 \leq 1.87e-158$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -802,7 +272,7 @@ $k$ & $[v_{7}]_k$ & $k$ & $[v_{7}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 8$: $\lambda_{8} = -6.520209e-04$, \quad $\ell_{8}(\mathbf{1}) = +2.557421e-03$, \quad $\|\hat{v}_{8} - v_{8}\|_2 \leq 1.39e-156$}
+\paragraph{$j = 8$: $\lambda_{8} = -6.520209e-04$, \quad $\ell_{8}(\mathbf{1}) = +2.557421e-03$, \quad $\|\hat{v}_{8} - v_{8}\|_2 \leq 6.54e-158$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -839,7 +309,7 @@ $k$ & $[v_{8}]_k$ & $k$ & $[v_{8}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 9$: $\lambda_{9} = 2.441315e-04$, \quad $\ell_{9}(\mathbf{1}) = -1.031415e-03$, \quad $\|\hat{v}_{9} - v_{9}\|_2 \leq 6.30e-156$}
+\paragraph{$j = 9$: $\lambda_{9} = 2.441315e-04$, \quad $\ell_{9}(\mathbf{1}) = -1.031415e-03$, \quad $\|\hat{v}_{9} - v_{9}\|_2 \leq 2.28e-157$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -876,7 +346,7 @@ $k$ & $[v_{9}]_k$ & $k$ & $[v_{9}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 10$: $\lambda_{10} = -9.168908e-05$, \quad $\ell_{10}(\mathbf{1}) = +4.135796e-04$, \quad $\|\hat{v}_{10} - v_{10}\|_2 \leq 2.86e-155$}
+\paragraph{$j = 10$: $\lambda_{10} = -9.168908e-05$, \quad $\ell_{10}(\mathbf{1}) = +4.135796e-04$, \quad $\|\hat{v}_{10} - v_{10}\|_2 \leq 7.92e-157$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -913,7 +383,7 @@ $k$ & $[v_{10}]_k$ & $k$ & $[v_{10}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 11$: $\lambda_{11} = 3.451655e-05$, \quad $\ell_{11}(\mathbf{1}) = -1.650674e-04$, \quad $\|\hat{v}_{11} - v_{11}\|_2 \leq 1.30e-154$}
+\paragraph{$j = 11$: $\lambda_{11} = 3.451655e-05$, \quad $\ell_{11}(\mathbf{1}) = -1.650674e-04$, \quad $\|\hat{v}_{11} - v_{11}\|_2 \leq 2.75e-156$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -950,7 +420,7 @@ $k$ & $[v_{11}]_k$ & $k$ & $[v_{11}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 12$: $\lambda_{12} = -1.301770e-05$, \quad $\ell_{12}(\mathbf{1}) = +6.562912e-05$, \quad $\|\hat{v}_{12} - v_{12}\|_2 \leq 5.90e-154$}
+\paragraph{$j = 12$: $\lambda_{12} = -1.301770e-05$, \quad $\ell_{12}(\mathbf{1}) = +6.562912e-05$, \quad $\|\hat{v}_{12} - v_{12}\|_2 \leq 9.56e-156$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -987,7 +457,7 @@ $k$ & $[v_{12}]_k$ & $k$ & $[v_{12}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 13$: $\lambda_{13} = 4.916782e-06$, \quad $\ell_{13}(\mathbf{1}) = -2.600972e-05$, \quad $\|\hat{v}_{13} - v_{13}\|_2 \leq 2.69e-153$}
+\paragraph{$j = 13$: $\lambda_{13} = 4.916782e-06$, \quad $\ell_{13}(\mathbf{1}) = -2.600972e-05$, \quad $\|\hat{v}_{13} - v_{13}\|_2 \leq 3.33e-155$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1024,7 +494,7 @@ $k$ & $[v_{13}]_k$ & $k$ & $[v_{13}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 14$: $\lambda_{14} = -1.859307e-06$, \quad $\ell_{14}(\mathbf{1}) = +1.027988e-05$, \quad $\|\hat{v}_{14} - v_{14}\|_2 \leq 1.23e-152$}
+\paragraph{$j = 14$: $\lambda_{14} = -1.859307e-06$, \quad $\ell_{14}(\mathbf{1}) = +1.027988e-05$, \quad $\|\hat{v}_{14} - v_{14}\|_2 \leq 1.16e-154$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1061,7 +531,7 @@ $k$ & $[v_{14}]_k$ & $k$ & $[v_{14}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 15$: $\lambda_{15} = 7.038113e-07$, \quad $\ell_{15}(\mathbf{1}) = -4.053403e-06$, \quad $\|\hat{v}_{15} - v_{15}\|_2 \leq 5.67e-152$}
+\paragraph{$j = 15$: $\lambda_{15} = 7.038113e-07$, \quad $\ell_{15}(\mathbf{1}) = -4.053403e-06$, \quad $\|\hat{v}_{15} - v_{15}\|_2 \leq 4.03e-154$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1098,7 +568,7 @@ $k$ & $[v_{15}]_k$ & $k$ & $[v_{15}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 16$: $\lambda_{16} = -2.666413e-07$, \quad $\ell_{16}(\mathbf{1}) = +1.595012e-06$, \quad $\|\hat{v}_{16} - v_{16}\|_2 \leq 2.61e-151$}
+\paragraph{$j = 16$: $\lambda_{16} = -2.666413e-07$, \quad $\ell_{16}(\mathbf{1}) = +1.595012e-06$, \quad $\|\hat{v}_{16} - v_{16}\|_2 \leq 1.41e-153$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1135,7 +605,7 @@ $k$ & $[v_{16}]_k$ & $k$ & $[v_{16}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 17$: $\lambda_{17} = 1.010906e-07$, \quad $\ell_{17}(\mathbf{1}) = -6.265117e-07$, \quad $\|\hat{v}_{17} - v_{17}\|_2 \leq 1.21e-150$}
+\paragraph{$j = 17$: $\lambda_{17} = 1.010906e-07$, \quad $\ell_{17}(\mathbf{1}) = -6.265117e-07$, \quad $\|\hat{v}_{17} - v_{17}\|_2 \leq 4.91e-153$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1172,7 +642,7 @@ $k$ & $[v_{17}]_k$ & $k$ & $[v_{17}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 18$: $\lambda_{18} = -3.834970e-08$, \quad $\ell_{18}(\mathbf{1}) = +2.457002e-07$, \quad $\|\hat{v}_{18} - v_{18}\|_2 \leq 5.59e-150$}
+\paragraph{$j = 18$: $\lambda_{18} = -3.834970e-08$, \quad $\ell_{18}(\mathbf{1}) = +2.457002e-07$, \quad $\|\hat{v}_{18} - v_{18}\|_2 \leq 1.72e-152$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1209,7 +679,7 @@ $k$ & $[v_{18}]_k$ & $k$ & $[v_{18}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 19$: $\lambda_{19} = 1.455614e-08$, \quad $\ell_{19}(\mathbf{1}) = -9.622052e-08$, \quad $\|\hat{v}_{19} - v_{19}\|_2 \leq 2.59e-149$}
+\paragraph{$j = 19$: $\lambda_{19} = 1.455614e-08$, \quad $\ell_{19}(\mathbf{1}) = -9.622052e-08$, \quad $\|\hat{v}_{19} - v_{19}\|_2 \leq 6.00e-152$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1246,7 +716,7 @@ $k$ & $[v_{19}]_k$ & $k$ & $[v_{19}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 20$: $\lambda_{20} = -5.527568e-09$, \quad $\ell_{20}(\mathbf{1}) = +3.763392e-08$, \quad $\|\hat{v}_{20} - v_{20}\|_2 \leq 1.20e-148$}
+\paragraph{$j = 20$: $\lambda_{20} = -5.527568e-09$, \quad $\ell_{20}(\mathbf{1}) = +3.763392e-08$, \quad $\|\hat{v}_{20} - v_{20}\|_2 \leq 2.10e-151$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1283,7 +753,7 @@ $k$ & $[v_{20}]_k$ & $k$ & $[v_{20}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 21$: $\lambda_{21} = 2.099914e-09$, \quad $\ell_{21}(\mathbf{1}) = -1.470261e-08$, \quad $\|\hat{v}_{21} - v_{21}\|_2 \leq 5.60e-148$}
+\paragraph{$j = 21$: $\lambda_{21} = 2.099914e-09$, \quad $\ell_{21}(\mathbf{1}) = -1.470261e-08$, \quad $\|\hat{v}_{21} - v_{21}\|_2 \leq 7.34e-151$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1320,7 +790,7 @@ $k$ & $[v_{21}]_k$ & $k$ & $[v_{21}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 22$: $\lambda_{22} = -7.980458e-10$, \quad $\ell_{22}(\mathbf{1}) = +5.737986e-09$, \quad $\|\hat{v}_{22} - v_{22}\|_2 \leq 2.61e-147$}
+\paragraph{$j = 22$: $\lambda_{22} = -7.980458e-10$, \quad $\ell_{22}(\mathbf{1}) = +5.737986e-09$, \quad $\|\hat{v}_{22} - v_{22}\|_2 \leq 2.57e-150$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1357,7 +827,7 @@ $k$ & $[v_{22}]_k$ & $k$ & $[v_{22}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 23$: $\lambda_{23} = 3.033863e-10$, \quad $\ell_{23}(\mathbf{1}) = -2.237249e-09$, \quad $\|\hat{v}_{23} - v_{23}\|_2 \leq 1.22e-146$}
+\paragraph{$j = 23$: $\lambda_{23} = 3.033863e-10$, \quad $\ell_{23}(\mathbf{1}) = -2.237249e-09$, \quad $\|\hat{v}_{23} - v_{23}\|_2 \leq 9.00e-150$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1394,7 +864,7 @@ $k$ & $[v_{23}]_k$ & $k$ & $[v_{23}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 24$: $\lambda_{24} = -1.153695e-10$, \quad $\ell_{24}(\mathbf{1}) = +8.715538e-10$, \quad $\|\hat{v}_{24} - v_{24}\|_2 \leq 5.68e-146$}
+\paragraph{$j = 24$: $\lambda_{24} = -1.153695e-10$, \quad $\ell_{24}(\mathbf{1}) = +8.715538e-10$, \quad $\|\hat{v}_{24} - v_{24}\|_2 \leq 3.15e-149$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1431,7 +901,7 @@ $k$ & $[v_{24}]_k$ & $k$ & $[v_{24}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 25$: $\lambda_{25} = 4.388345e-11$, \quad $\ell_{25}(\mathbf{1}) = -3.392576e-10$, \quad $\|\hat{v}_{25} - v_{25}\|_2 \leq 2.65e-145$}
+\paragraph{$j = 25$: $\lambda_{25} = 4.388345e-11$, \quad $\ell_{25}(\mathbf{1}) = -3.392576e-10$, \quad $\|\hat{v}_{25} - v_{25}\|_2 \leq 1.11e-148$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1468,7 +938,7 @@ $k$ & $[v_{25}]_k$ & $k$ & $[v_{25}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 26$: $\lambda_{26} = -1.669605e-11$, \quad $\ell_{26}(\mathbf{1}) = +1.319616e-10$, \quad $\|\hat{v}_{26} - v_{26}\|_2 \leq 1.24e-144$}
+\paragraph{$j = 26$: $\lambda_{26} = -1.669605e-11$, \quad $\ell_{26}(\mathbf{1}) = +1.319616e-10$, \quad $\|\hat{v}_{26} - v_{26}\|_2 \leq 3.88e-148$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1505,7 +975,7 @@ $k$ & $[v_{26}]_k$ & $k$ & $[v_{26}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 27$: $\lambda_{27} = 6.353612e-12$, \quad $\ell_{27}(\mathbf{1}) = -5.129468e-11$, \quad $\|\hat{v}_{27} - v_{27}\|_2 \leq 5.81e-144$}
+\paragraph{$j = 27$: $\lambda_{27} = 6.353612e-12$, \quad $\ell_{27}(\mathbf{1}) = -5.129468e-11$, \quad $\|\hat{v}_{27} - v_{27}\|_2 \leq 1.36e-147$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1542,7 +1012,7 @@ $k$ & $[v_{27}]_k$ & $k$ & $[v_{27}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 28$: $\lambda_{28} = -2.418317e-12$, \quad $\ell_{28}(\mathbf{1}) = +1.992622e-11$, \quad $\|\hat{v}_{28} - v_{28}\|_2 \leq 2.72e-143$}
+\paragraph{$j = 28$: $\lambda_{28} = -2.418317e-12$, \quad $\ell_{28}(\mathbf{1}) = +1.992622e-11$, \quad $\|\hat{v}_{28} - v_{28}\|_2 \leq 4.77e-147$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1579,7 +1049,7 @@ $k$ & $[v_{28}]_k$ & $k$ & $[v_{28}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 29$: $\lambda_{29} = 9.206274e-13$, \quad $\ell_{29}(\mathbf{1}) = -7.736140e-12$, \quad $\|\hat{v}_{29} - v_{29}\|_2 \leq 1.28e-142$}
+\paragraph{$j = 29$: $\lambda_{29} = 9.206274e-13$, \quad $\ell_{29}(\mathbf{1}) = -7.736140e-12$, \quad $\|\hat{v}_{29} - v_{29}\|_2 \leq 1.67e-146$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1616,7 +1086,7 @@ $k$ & $[v_{29}]_k$ & $k$ & $[v_{29}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 30$: $\lambda_{30} = -3.505309e-13$, \quad $\ell_{30}(\mathbf{1}) = +3.001843e-12$, \quad $\|\hat{v}_{30} - v_{30}\|_2 \leq 5.98e-142$}
+\paragraph{$j = 30$: $\lambda_{30} = -3.505309e-13$, \quad $\ell_{30}(\mathbf{1}) = +3.001843e-12$, \quad $\|\hat{v}_{30} - v_{30}\|_2 \leq 5.87e-146$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1653,7 +1123,7 @@ $k$ & $[v_{30}]_k$ & $k$ & $[v_{30}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 31$: $\lambda_{31} = 1.334857e-13$, \quad $\ell_{31}(\mathbf{1}) = -1.164209e-12$, \quad $\|\hat{v}_{31} - v_{31}\|_2 \leq 2.81e-141$}
+\paragraph{$j = 31$: $\lambda_{31} = 1.334857e-13$, \quad $\ell_{31}(\mathbf{1}) = -1.164209e-12$, \quad $\|\hat{v}_{31} - v_{31}\|_2 \leq 2.06e-145$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1690,7 +1160,7 @@ $k$ & $[v_{31}]_k$ & $k$ & $[v_{31}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 32$: $\lambda_{32} = -5.083983e-14$, \quad $\ell_{32}(\mathbf{1}) = +4.513023e-13$, \quad $\|\hat{v}_{32} - v_{32}\|_2 \leq 1.32e-140$}
+\paragraph{$j = 32$: $\lambda_{32} = -5.083983e-14$, \quad $\ell_{32}(\mathbf{1}) = +4.513023e-13$, \quad $\|\hat{v}_{32} - v_{32}\|_2 \leq 7.24e-145$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1727,7 +1197,7 @@ $k$ & $[v_{32}]_k$ & $k$ & $[v_{32}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 33$: $\lambda_{33} = 1.936554e-14$, \quad $\ell_{33}(\mathbf{1}) = -1.748680e-13$, \quad $\|\hat{v}_{33} - v_{33}\|_2 \leq 6.19e-140$}
+\paragraph{$j = 33$: $\lambda_{33} = 1.936554e-14$, \quad $\ell_{33}(\mathbf{1}) = -1.748680e-13$, \quad $\|\hat{v}_{33} - v_{33}\|_2 \leq 2.54e-144$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1764,7 +1234,7 @@ $k$ & $[v_{33}]_k$ & $k$ & $[v_{33}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 34$: $\lambda_{34} = -7.377470e-15$, \quad $\ell_{34}(\mathbf{1}) = +6.772837e-14$, \quad $\|\hat{v}_{34} - v_{34}\|_2 \leq 2.91e-139$}
+\paragraph{$j = 34$: $\lambda_{34} = -7.377470e-15$, \quad $\ell_{34}(\mathbf{1}) = +6.772837e-14$, \quad $\|\hat{v}_{34} - v_{34}\|_2 \leq 8.93e-144$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1801,7 +1271,7 @@ $k$ & $[v_{34}]_k$ & $k$ & $[v_{34}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 35$: $\lambda_{35} = 2.810825e-15$, \quad $\ell_{35}(\mathbf{1}) = -2.622160e-14$, \quad $\|\hat{v}_{35} - v_{35}\|_2 \leq 1.37e-138$}
+\paragraph{$j = 35$: $\lambda_{35} = 2.810825e-15$, \quad $\ell_{35}(\mathbf{1}) = -2.622160e-14$, \quad $\|\hat{v}_{35} - v_{35}\|_2 \leq 3.14e-143$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1838,7 +1308,7 @@ $k$ & $[v_{35}]_k$ & $k$ & $[v_{35}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 36$: $\lambda_{36} = -1.071039e-15$, \quad $\ell_{36}(\mathbf{1}) = +1.014812e-14$, \quad $\|\hat{v}_{36} - v_{36}\|_2 \leq 6.44e-138$}
+\paragraph{$j = 36$: $\lambda_{36} = -1.071039e-15$, \quad $\ell_{36}(\mathbf{1}) = +1.014812e-14$, \quad $\|\hat{v}_{36} - v_{36}\|_2 \leq 1.10e-142$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1875,7 +1345,7 @@ $k$ & $[v_{36}]_k$ & $k$ & $[v_{36}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 37$: $\lambda_{37} = 4.081489e-16$, \quad $\ell_{37}(\mathbf{1}) = -3.926074e-15$, \quad $\|\hat{v}_{37} - v_{37}\|_2 \leq 3.03e-137$}
+\paragraph{$j = 37$: $\lambda_{37} = 4.081489e-16$, \quad $\ell_{37}(\mathbf{1}) = -3.926074e-15$, \quad $\|\hat{v}_{37} - v_{37}\|_2 \leq 3.87e-142$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1912,7 +1382,7 @@ $k$ & $[v_{37}]_k$ & $k$ & $[v_{37}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 38$: $\lambda_{38} = -1.555505e-16$, \quad $\ell_{38}(\mathbf{1}) = +1.518400e-15$, \quad $\|\hat{v}_{38} - v_{38}\|_2 \leq 1.43e-136$}
+\paragraph{$j = 38$: $\lambda_{38} = -1.555505e-16$, \quad $\ell_{38}(\mathbf{1}) = +1.518400e-15$, \quad $\|\hat{v}_{38} - v_{38}\|_2 \leq 1.36e-141$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1949,7 +1419,7 @@ $k$ & $[v_{38}]_k$ & $k$ & $[v_{38}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 39$: $\lambda_{39} = 5.928725e-17$, \quad $\ell_{39}(\mathbf{1}) = -5.870515e-16$, \quad $\|\hat{v}_{39} - v_{39}\|_2 \leq 6.72e-136$}
+\paragraph{$j = 39$: $\lambda_{39} = 5.928725e-17$, \quad $\ell_{39}(\mathbf{1}) = -5.870515e-16$, \quad $\|\hat{v}_{39} - v_{39}\|_2 \leq 4.79e-141$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -1986,7 +1456,7 @@ $k$ & $[v_{39}]_k$ & $k$ & $[v_{39}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 40$: $\lambda_{40} = -2.259881e-17$, \quad $\ell_{40}(\mathbf{1}) = +2.269005e-16$, \quad $\|\hat{v}_{40} - v_{40}\|_2 \leq 3.17e-135$}
+\paragraph{$j = 40$: $\lambda_{40} = -2.259881e-17$, \quad $\ell_{40}(\mathbf{1}) = +2.269005e-16$, \quad $\|\hat{v}_{40} - v_{40}\|_2 \leq 1.68e-140$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -2023,7 +1493,7 @@ $k$ & $[v_{40}]_k$ & $k$ & $[v_{40}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 41$: $\lambda_{41} = 8.614744e-18$, \quad $\ell_{41}(\mathbf{1}) = -8.767390e-17$, \quad $\|\hat{v}_{41} - v_{41}\|_2 \leq 1.49e-134$}
+\paragraph{$j = 41$: $\lambda_{41} = 8.614744e-18$, \quad $\ell_{41}(\mathbf{1}) = -8.767390e-17$, \quad $\|\hat{v}_{41} - v_{41}\|_2 \leq 5.92e-140$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -2060,7 +1530,7 @@ $k$ & $[v_{41}]_k$ & $k$ & $[v_{41}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 42$: $\lambda_{42} = -3.284201e-18$, \quad $\ell_{42}(\mathbf{1}) = +3.386778e-17$, \quad $\|\hat{v}_{42} - v_{42}\|_2 \leq 7.03e-134$}
+\paragraph{$j = 42$: $\lambda_{42} = -3.284201e-18$, \quad $\ell_{42}(\mathbf{1}) = +3.386778e-17$, \quad $\|\hat{v}_{42} - v_{42}\|_2 \leq 2.08e-139$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -2097,7 +1567,7 @@ $k$ & $[v_{42}]_k$ & $k$ & $[v_{42}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 43$: $\lambda_{43} = 1.252120e-18$, \quad $\ell_{43}(\mathbf{1}) = -1.307948e-17$, \quad $\|\hat{v}_{43} - v_{43}\|_2 \leq 3.32e-133$}
+\paragraph{$j = 43$: $\lambda_{43} = 1.252120e-18$, \quad $\ell_{43}(\mathbf{1}) = -1.307948e-17$, \quad $\|\hat{v}_{43} - v_{43}\|_2 \leq 7.32e-139$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -2134,7 +1604,7 @@ $k$ & $[v_{43}]_k$ & $k$ & $[v_{43}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 44$: $\lambda_{44} = -4.774076e-19$, \quad $\ell_{44}(\mathbf{1}) = +5.049939e-18$, \quad $\|\hat{v}_{44} - v_{44}\|_2 \leq 1.56e-132$}
+\paragraph{$j = 44$: $\lambda_{44} = -4.774076e-19$, \quad $\ell_{44}(\mathbf{1}) = +5.049939e-18$, \quad $\|\hat{v}_{44} - v_{44}\|_2 \leq 2.57e-138$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -2171,7 +1641,7 @@ $k$ & $[v_{44}]_k$ & $k$ & $[v_{44}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 45$: $\lambda_{45} = 1.820364e-19$, \quad $\ell_{45}(\mathbf{1}) = -1.949302e-18$, \quad $\|\hat{v}_{45} - v_{45}\|_2 \leq 7.38e-132$}
+\paragraph{$j = 45$: $\lambda_{45} = 1.820364e-19$, \quad $\ell_{45}(\mathbf{1}) = -1.949302e-18$, \quad $\|\hat{v}_{45} - v_{45}\|_2 \leq 9.06e-138$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -2208,7 +1678,7 @@ $k$ & $[v_{45}]_k$ & $k$ & $[v_{45}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 46$: $\lambda_{46} = -6.941474e-20$, \quad $\ell_{46}(\mathbf{1}) = +7.522695e-19$, \quad $\|\hat{v}_{46} - v_{46}\|_2 \leq 3.48e-131$}
+\paragraph{$j = 46$: $\lambda_{46} = -6.941474e-20$, \quad $\ell_{46}(\mathbf{1}) = +7.522695e-19$, \quad $\|\hat{v}_{46} - v_{46}\|_2 \leq 3.19e-137$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -2245,7 +1715,7 @@ $k$ & $[v_{46}]_k$ & $k$ & $[v_{46}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 47$: $\lambda_{47} = 2.647086e-20$, \quad $\ell_{47}(\mathbf{1}) = -2.902510e-19$, \quad $\|\hat{v}_{47} - v_{47}\|_2 \leq 1.64e-130$}
+\paragraph{$j = 47$: $\lambda_{47} = 2.647086e-20$, \quad $\ell_{47}(\mathbf{1}) = -2.902510e-19$, \quad $\|\hat{v}_{47} - v_{47}\|_2 \leq 1.12e-136$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -2282,7 +1752,7 @@ $k$ & $[v_{47}]_k$ & $k$ & $[v_{47}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 48$: $\lambda_{48} = -1.009500e-20$, \quad $\ell_{48}(\mathbf{1}) = +1.119653e-19$, \quad $\|\hat{v}_{48} - v_{48}\|_2 \leq 7.76e-130$}
+\paragraph{$j = 48$: $\lambda_{48} = -1.009500e-20$, \quad $\ell_{48}(\mathbf{1}) = +1.119653e-19$, \quad $\|\hat{v}_{48} - v_{48}\|_2 \leq 3.94e-136$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -2319,7 +1789,7 @@ $k$ & $[v_{48}]_k$ & $k$ & $[v_{48}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 49$: $\lambda_{49} = 3.850039e-21$, \quad $\ell_{49}(\mathbf{1}) = -4.318241e-20$, \quad $\|\hat{v}_{49} - v_{49}\|_2 \leq 3.67e-129$}
+\paragraph{$j = 49$: $\lambda_{49} = 3.850039e-21$, \quad $\ell_{49}(\mathbf{1}) = -4.318241e-20$, \quad $\|\hat{v}_{49} - v_{49}\|_2 \leq 1.39e-135$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -2356,7 +1826,7 @@ $k$ & $[v_{49}]_k$ & $k$ & $[v_{49}]_k$ \\
 }
 \end{center}
 
-\paragraph{$j = 50$: $\lambda_{50} = -1.468398e-21$, \quad $\ell_{50}(\mathbf{1}) = +1.665125e-20$, \quad $\|\hat{v}_{50} - v_{50}\|_2 \leq 1.73e-128$}
+\paragraph{$j = 50$: $\lambda_{50} = -1.468398e-21$, \quad $\ell_{50}(\mathbf{1}) = +1.665125e-20$, \quad $\|\hat{v}_{50} - v_{50}\|_2 \leq 4.88e-135$}
 \begin{center}
 {\footnotesize
 \begin{tabular}{r@{\;\;}l@{\quad}r@{\;\;}l}
@@ -2393,302 +1863,3 @@ $k$ & $[v_{50}]_k$ & $k$ & $[v_{50}]_k$ \\
 }
 \end{center}
 
-\clearpage
-\subsection*{Tail Bound for the Spectral Remainder}
-
-The spectral expansion~\eqref{eq:spectral-expansion} has remainder
-\[
-R_N(n) \;=\; L^n \mathbf{1} - \sum_{j=1}^{N} \lambda_j^n \, \ell_j(\mathbf{1}) \, v_j.
-\]
-We bound $\|R_N(n)\|_2$ by combining the Cauchy integral formula with a
-direct computation of the \emph{tail projection} $Q_N \mathbf{1}$, where
-$Q_N = I - \sum_{j=1}^N P_j$ is the tail spectral projector.
-
-\medskip\noindent
-\textbf{Factored tail bound.}
-Since $Q_N$ commutes with $L_r$ (Riesz projectors commute with the operator,
-regardless of normality), we have the factorization
-\[
-R_N(n) = Q_N L^n \mathbf{1} = (Q_N L^n)(Q_N \mathbf{1}),
-\]
-using only $Q_N^2 = Q_N$ (Riesz idempotency) and $L$-invariance of $\operatorname{range}(Q_N)$.
-The Cauchy integral on a circle $\Gamma = \{|z| = \rho\}$ in the eigenvalue gap
-$|\lambda_{N+1}| < \rho < |\lambda_N|$ bounds the operator factor:
-\[
-\|Q_N L^n\| = \left\|\frac{1}{2\pi i} \oint_\Gamma z^n R_{L_r}(z)\,dz\right\|
-\leq \rho^{n+1} \cdot M_\infty,
-\]
-where $M_\infty = \sup_{z\in\Gamma} \|R_{L_r}(z)\|$ is obtained via the resolvent bridge.
-The tail projection $\|Q_N \mathbf{1}\|_2 = \|\mathbf{1} - \sum_{j=1}^N P_j \mathbf{1}\|_2$
-is computed directly from the rigorous spectral coefficients.
-
-The combined bound is:
-\[
-\boxed{\|R_N(n)\|_2 \leq \rho^{n+1} \cdot M_\infty \cdot \|Q_N \mathbf{1}\|_2.}
-\]
-
-\medskip\noindent
-\textbf{Tail bound at $N = 50$.}
-Using all $N = 50$ certified eigenvalues, the separating contour $\Gamma$ lies
-in the eigenvalue gap $|\lambda_{51}| < \rho < |\lambda_{50}|$,
-with $|\lambda_{50}| \approx 1.47 \times 10^{-21}$ and
-$|\lambda_{51}| \approx 5.60 \times 10^{-22}$.
-The resolvent on this circle is certified via the block Schur
-method from the ordered Schur form at $K = 256$
-(Phase~3 of the full certification pipeline).
-The tail projection $Q_{50}\mathbf{1}$ is computed at $K = 512$
-(1024-bit precision) using the certified $\ell_j(\mathbf{1})$ and Schur eigenvectors;
-the correction for the infinite-dimensional lift ($N \cdot \varepsilon_{512} / \mathrm{sep}_{\min}
-\approx 4.37 \times 10^{-68}$) is negligible compared to the Galerkin norm.
-
-\begin{table}[ht]
-\centering
-\caption{Tail bound parameters for the spectral remainder $R_{50}(n)$.
-Resolvent certified at $K = 256$; tail projection $\|Q_{50}\mathbf{1}\|$ computed at $K=512$.}
-\label{tab:tail-bound}
-\begin{tabular}{ll}
-\toprule
-Parameter & Value \\
-\midrule
-$|\lambda_{50}|$ & $1.468398 \times 10^{-21}$ \\
-$|\lambda_{51}|$ & $5.600685 \times 10^{-22}$ \\
-Circle radius $\rho$ & $1.014211 \times 10^{-21}$ \\
-$M_\infty = \|R_{L_r}\|$ on $\Gamma$ & $6.0617 \times 10^{41}$ \\
-$\|Q_{50} \mathbf{1}\|_2$ & $6.1383 \times 10^{-21}$ \\
-Prefactor $C = M_\infty \cdot \|Q_{50}\mathbf{1}\|$ & $3.7208 \times 10^{21}$ \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\begin{table}[ht]
-\centering
-\caption{Rigorous upper bounds on $\|R_{50}(n)\|_2 \leq \rho^{n+1} \cdot M_\infty \cdot \|Q_{50}\mathbf{1}\|_2$.}
-\label{tab:tail-bounds-sample}
-\begin{tabular}{rl}
-\toprule
-$n$ & $\|R_{50}(n)\|_2 \leq$ \\
-\midrule
-1 & $< 10^{-20}$ \\
-2 & $< 10^{-41}$ \\
-5 & $< 10^{-104}$ \\
-10 & $< 10^{-209}$ \\
-20 & $< 10^{-419}$ \\
-50 & $< 10^{-1049}$ \\
-100 & $< 10^{-2099}$ \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-\medskip\noindent
-\textbf{Comparison with $N = 20$.}
-For comparison, the tail bound at $N = 20$ (resolvent certified at $K = 64$,
-tail projection at $K = 256$) gives $\rho_{20} = 3.81 \times 10^{-9}$,
-$M_\infty = 3.61 \times 10^{9}$, $\|Q_{20}\mathbf{1}\| = 3.64 \times 10^{-1}$,
-and prefactor $C_{20} = 1.32 \times 10^{9}$.
-The $N = 50$ tail circle is $10^{12}$ times smaller in radius,
-yielding bounds that are stronger by a factor of $\sim 10^{12(n+1)}$.
-
-\subsection*{Integrated Spectral Expansion}
-
-The tail bound provides a rigorous $L^\infty$ certificate for the integrated
-spectral expansion.  Define
-\[
-F_n^{(j_0)}(x) \;=\; \int_0^x \sum_{j=j_0}^{N} \lambda_j^n \,\ell_j(\mathbf{1})\, v_j(t)\, dt,
-\]
-which represents the contribution of modes $j \geq j_0$ to the
-antiderivative of $L^n \mathbf{1}$.  For $j_0 = 2$, this measures the
-integrated deviation of $L^n\mathbf{1}$ from its equilibrium $\ell_1(\mathbf{1})\,v_1$.
-Removing additional dominant eigenfunctions reveals progressively finer
-structure linked to the Gauss map's Markov partition.
-
-The integration $\int_0^x$ can be computed exactly in the shifted monomial
-basis: $\int_0^x (t - 1)^k \,dt = ((x-1)^{k+1} - (-1)^{k+1})/(k+1)$.
-The $L^\infty$ error bound follows from Cauchy--Schwarz and the Gram
-matrix of the shifted monomial basis $\{(x-1)^k\}$ on $[0,1]$
-(whose spectral norm equals that of the Hilbert matrix, $\leq \pi$):
-\[
-\left| F_n^{(j_0)}(x) - \int_0^x \!\Bigl(L^n\mathbf{1}(t)
-  - \sum_{j=1}^{j_0-1} \lambda_j^n\,P_j\mathbf{1}(t)\Bigr) dt \right|
-\;\leq\;
-\sqrt{\pi}\;\|R_N(n)\|_2
-\;\leq\; \sqrt{\pi}\;\rho^{n+1} \cdot C.
-\]
-
-\begin{table}[ht]
-\centering
-\caption{Signal amplitude $\max_x |F_n^{(j_0)}(x)|$ by mode cutoff $j_0$
-  and iterate $n$, with rigorous $L^\infty$ error bounds.}
-\label{tab:integrated-spectral}
-\smallskip
-\begin{tabular}{c c c c c}
-\toprule
-$j_0$ & Dominant $\lambda_{j_0}$ & $n=1$ & $n=2$ & $n=5$ \\
-\midrule
-$2$ & $-0.3037$ & $3.0 \times 10^{-2}$ & $8.7 \times 10^{-3}$ & $2.5 \times 10^{-4}$ \\
-$3$ & $\phantom{-}0.1009$ & $1.8 \times 10^{-3}$ & $1.7 \times 10^{-4}$ & $1.8 \times 10^{-7}$ \\
-$4$ & $-0.0355$ & $1.6 \times 10^{-4}$ & $5.0 \times 10^{-6}$ & $2.3 \times 10^{-10}$ \\
-$5$ & $\phantom{-}0.0128$ & $1.6 \times 10^{-5}$ & $1.8 \times 10^{-7}$ & $4.0 \times 10^{-13}$ \\
-$6$ & $-0.0047$ & $1.8 \times 10^{-6}$ & $7.2 \times 10^{-9}$ & $7.9 \times 10^{-16}$ \\
-\midrule
-\multicolumn{2}{c}{$L^\infty$ error bound} & $\leq 10^{-21}$ & $\leq 10^{-42}$ & $\leq 10^{-105}$ \\
-\bottomrule
-\end{tabular}
-\end{table}
-
-Figure~\ref{fig:integrated-spectral} shows $F_n^{(j_0)}$ for $j_0 = 2,\ldots,6$
-and $n = 1, 2, 5$.  As more dominant eigenfunctions are removed, the
-Markov partition structure of the Gauss map becomes increasingly visible:
-for $j_0 \geq 4$, the peaks of $F_n^{(j_0)}$ concentrate near $x \approx 1/k$,
-reflecting the cylinder boundaries $I_k = [1/(k+1), 1/k]$.
-The amplitude decreases by roughly a factor of $|\lambda_{j_0}/\lambda_{j_0-1}|
-\approx 1/3$ per removed mode.  Even at the smallest amplitudes
-(${\sim}\,10^{-16}$ for $j_0 = 6$, $n = 5$), the $L^\infty$ error bound
-(${\leq}\,10^{-105}$) remains more than $80$ orders of magnitude below
-the signal, confirming that the plotted curves are rigorous to plotting
-accuracy.
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=\textwidth]{integrated_spectral_progressive.pdf}
-\caption{Integrated spectral expansion $F_n^{(j_0)}(x) = \int_0^x
-  \sum_{j \geq j_0} \lambda_j^n\,\ell_j(\mathbf{1})\,v_j(t)\,dt$
-  with the first $j_0 - 1$ eigenfunctions cumulatively removed.
-  Each panel shows $n = 1$ (blue), $n = 2$ (red), $n = 5$ (green).
-  Dotted vertical lines mark the Markov partition boundaries $x = 1/k$.}
-\label{fig:integrated-spectral}
-\end{figure}
-
-\clearpage
-\subsection*{Eigenfunction Structure and the Markov Partition}
-
-The Gauss map $G(x) = \{1/x\}$ admits a countable Markov partition into
-cylinders $I_n = [1/(n+1), 1/n]$ for $n = 1, 2, 3, \ldots$.
-We investigate the relationship between the eigenfunctions $v_j$ and
-this partition by analysing zero crossings and local extrema.
-
-\medskip\noindent
-\textbf{Zero crossings.}
-The invariant density $v_1$ is strictly positive on $(0,1)$, as expected.
-For $j \geq 2$, the eigenfunction $v_j$ has a small number of zero crossings:
-odd-indexed eigenfunctions typically have~$2$ zeros, even-indexed have~$1$ or~$3$.
-The first zero of $v_j$ sits near $x \approx 1/j$, matching the left endpoint of
-the cylinder $I_{j-1}$.  For $j \gtrsim 40$, the polynomial representation in the
-shifted monomial basis $\{(x-1)^k\}$ develops spurious Runge-type oscillations
-at Float64 precision, producing artificially many zero crossings (e.g., ${\sim}\,2900$ for $v_{50}$).
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=0.85\textwidth]{eigenfunction_zero_crossings.pdf}
-\caption{Zero crossing locations of $v_j(x)$ (blue dots) versus Markov
-partition boundaries $x = 1/n$ (dotted grey).
-The reference curves $x = 1/j$ (red dashed) and $x = 1/(j+1)$ (orange dashed) are shown.}
-\label{fig:zero-crossings}
-\end{figure}
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=0.7\textwidth]{eigenfunction_zero_count.pdf}
-\caption{Number of zero crossings of $v_j$ versus $j$.
-For $j \leq 39$ the count stays at $1$--$3$; the explosion for $j \geq 40$
-is a Runge artefact of the polynomial basis at Float64 precision.}
-\label{fig:zero-count}
-\end{figure}
-
-\medskip\noindent
-\textbf{Dominant local extremum.}
-For each $j \geq 3$, the largest local extremum (in absolute value)
-of $v_j$ is located near the Markov boundary $x = 1/j$:
-\[
-x_{\max}(v_j) \;\approx\; \frac{1}{j}.
-\]
-For $j = 3, \ldots, 24$, the extremum lies slightly above $1/j$, inside $I_{j-1} = [1/j, 1/(j-1)]$;
-for $j \geq 25$, it drifts slightly below $1/j$, into $I_j = [1/(j+1), 1/j]$.
-The relative error $|x_{\max}(v_j) - 1/j|/(1/j)$ is tabulated below for selected~$j$:
-
-\medskip
-\begin{center}
-\begin{tabular}{rcccc}
-\toprule
-$j$ & $x_{\max}(v_j)$ & $1/j$ & rel.\ error & cylinder \\
-\midrule
- 3  & 0.45498 & 0.33333 & 36.5\% & $I_2$ \\
- 5  & 0.23258 & 0.20000 & 16.3\% & $I_4$ \\
-10  & 0.10663 & 0.10000 &  6.6\% & $I_9$ \\
-20  & 0.05056 & 0.05000 &  1.1\% & $I_{19}$ \\
-30  & 0.03296 & 0.03333 &  1.1\% & $I_{30}$ \\
-40  & 0.02439 & 0.02500 &  2.4\% & $I_{40}$ \\
-50  & 0.01932 & 0.02000 &  3.4\% & $I_{51}$ \\
-\bottomrule
-\end{tabular}
-\end{center}
-
-\noindent
-For $j \geq 10$ the mean relative error is $2.3\%$ (std.\ dev.\ $1.5\%$);
-for $j \geq 20$ it is $1.8\%$ (std.\ dev.\ $1.1\%$).
-Each eigenfunction is thus ``tuned'' to the Markov boundary $x = 1/j$,
-confirming that higher eigenmodes encode progressively finer partition structure.
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=0.85\textwidth]{eigenfunction_local_extrema.pdf}
-\caption{Location of the dominant local extremum of $v_j(x)$ (blue dots)
-compared with $x = 1/j$ (red dashed) and $x = 1/(j+1)$ (orange dashed).
-For $j \geq 10$ the extremum tracks $1/j$ with ${\sim}\,2\%$ relative error.}
-\label{fig:local-extrema}
-\end{figure}
-
-\clearpage
-\subsection*{Non-Normality of the Transfer Operator}
-
-The GKW transfer operator is not normal, so its Schur decomposition
-$A = Q T Q^*$ has a non-trivial strictly upper triangular part.
-We quantify this non-normality using the ordered Schur form with eigenvalues
-sorted by decreasing $|\lambda_j|$ on the diagonal ($K = 512$, $n = 513$).
-
-\medskip\noindent
-\textbf{Henrici departure from normality.}
-The Henrici number
-\[
-\delta_H \;=\; \frac{\|T - \operatorname{diag}(T)\|_F}{\|T\|_F} \;=\; 3.82 \times 10^{-1}
-\]
-indicates that roughly $38\%$ of the Frobenius norm of $T$ resides in the
-off-diagonal entries, confirming significant non-normality.
-
-\medskip\noindent
-\textbf{Coupling structure.}
-For fixed row $i$, the entry $T_{ij}$ with $j > i$ quantifies
-the coupling from Schur mode $j$ (smaller $|\lambda_j|$)
-back into mode $i$ (larger $|\lambda_i|$).
-Figure~\ref{fig:schur-heatmap} shows the full $80 \times 80$ heatmap of
-$\log_{10}|T_{ij}|$; Figure~\ref{fig:schur-rows} displays the row profiles
-$|T_{i,j}|$ for selected~$i$.
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=0.75\textwidth]{schur_nonnormality_heatmap.pdf}
-\caption{Heatmap of $\log_{10}|T_{ij}|$ in the ordered Schur form
-(eigenvalues sorted by decreasing $|\lambda|$, first $80$ modes).
-The diagonal contains the eigenvalues; the upper triangular
-entries encode non-normal coupling between modes.}
-\label{fig:schur-heatmap}
-\end{figure}
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=0.85\textwidth]{schur_nonnormality_rows.pdf}
-\caption{Off-diagonal Schur coupling $|T_{i,j}|$ for rows
-$i = 1, 2, 5, 10, 20, 50$ (log scale).
-Mode~$j$ feeds back into mode~$i$ with strength $|T_{i,j}|$.}
-\label{fig:schur-rows}
-\end{figure}
-
-\begin{figure}[ht]
-\centering
-\includegraphics[width=\textwidth]{schur_nonnormality_summary.pdf}
-\caption{Left: eigenvalue decay $|\lambda_j|$ versus index~$j$.
-Right: off-diagonal row norms $\|T_{i, i+1:n}\|_2$ measuring the total
-coupling strength from all higher modes into mode~$i$.}
-\label{fig:schur-summary}
-\end{figure}
-
-\end{document}
