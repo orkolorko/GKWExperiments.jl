@@ -50,23 +50,24 @@ It provides:
 - **Rigorous eigenvalue certification** via resolvent bounds and spectral projectors
 - **Spectral expansion** of L^n · 1 with the Gauss problem (convergence to invariant measure)
 
-## Prerequisites
-
-This package depends on
-[BallArithmetic.jl](https://github.com/JuliaBallArithmetic/BallArithmetic.jl),
-which is not yet registered in the General registry.  Until the next release,
-add the development version manually before activating this project:
+## Installing
 
 ```julia
 import Pkg
-Pkg.develop(url="https://github.com/JuliaBallArithmetic/BallArithmetic.jl")
+Pkg.activate(".")
+Pkg.instantiate()
 ```
 
-or, if you have a local clone:
+That is the whole of it. `Manifest.toml` pins every dependency, including
+[BallArithmetic.jl](https://github.com/JuliaBallArithmetic/BallArithmetic.jl)
+0.3.0, by registry version and tree hash.
 
-```julia
-Pkg.develop(path="/path/to/BallArithmetic.jl")
-```
+> **Do not `Pkg.develop` BallArithmetic.** Earlier versions of this README asked
+> you to, because it was not yet registered. It is now, and developing it
+> replaces the pinned version with whatever happens to be checked out — which is
+> precisely how the environment behind the published dataset became impossible
+> to reconstruct. If you want to work on BallArithmetic itself, do it in a
+> separate environment.
 
 ## Certification Scripts
 
