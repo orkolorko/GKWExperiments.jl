@@ -10,10 +10,9 @@ dataverse=doi:10.7910/DVN/HKM3Y2         # the DATA, on Harvard Dataverse
 # --- where the paper has got to -----------------------------------------
 #   wip | submitted | in-review | revision | accepted | published | withdrawn
 status=in-review
-arxiv=                                   # TODO: assigned id not recorded anywhere
-                                         # in ~/Write/GKW; only the submission
-                                         # directories arxiv-submission-20260219/
-                                         # and -20260220.zip exist
+arxiv=arXiv:2602.19435                   # Certified spectral approximation of
+                                         # transfer operators and the Gauss map
+                                         # https://arxiv.org/abs/2602.19435  [math.DS]
 journal=                                 # TODO: not named in the sources
 submitted=                               # TODO: journal submission date
                                          # (arXiv went up around 2026-02-20)
