@@ -141,10 +141,23 @@ eigenvalues_low = diag(S_low.T)
 sorted_idx_low = sortperm(abs.(eigenvalues_low), rev=true)
 
 # --- K=256 BallMatrix ---
-@info "Loading K=$K_HIGH BallMatrix from $CACHE_BALL_K256..."
-A_high = Serialization.deserialize(CACHE_BALL_K256)
+# Built from gkw_matrix_direct exactly as the K_LOW matrix above. data/*.jls is
+# gitignored, so a fresh clone has no cache here and must be able to regenerate
+# this matrix; the cache is only an optimisation for repeated runs.
+if isfile(CACHE_BALL_K256)
+    @info "Loading K=$K_HIGH BallMatrix from $CACHE_BALL_K256..."
+    A_high = Serialization.deserialize(CACHE_BALL_K256)
+else
+    @info "Building K=$K_HIGH BallMatrix (no cache at $CACHE_BALL_K256)..."
+    flush(stdout)
+    t0 = time()
+    M_arb_high = gkw_matrix_direct(s; K=K_HIGH)
+    A_high = arb_to_ball_matrix(M_arb_high)
+    @info "  Built in $(round(time()-t0, digits=1))s -- caching"
+    Serialization.serialize(CACHE_BALL_K256, A_high)
+end
 n_high = size(A_high, 1)
-@info "  Loaded: $(n_high)x$(n_high)"
+@info "  K=$K_HIGH matrix: $(n_high)x$(n_high)"
 
 # --- BigFloat Schur at K=256 ---
 if isfile(CACHE_SCHUR_K256)
