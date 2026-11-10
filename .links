@@ -1,0 +1,11 @@
+# Read by wlink, wcheck and wclone: which paper this code belongs to, and its data.
+# The paper's own facts, and where it has got to, are in ~/Write/GKW/.paper.
+# The stem comes from the CODE: a Julia package name cannot be renamed freely,
+# an article directory can.
+
+# the article, in ~/Write
+write=GKW
+# the working data, in ~/ResearchData (temporary)
+data=GKW_Data    # working data (published; local copy scrapped)
+# the DATA, once published: doi:10.7910/DVN/XXXXXX
+dataverse=doi:10.7910/DVN/HKM3Y2    # the DATA, on Harvard Dataverse
