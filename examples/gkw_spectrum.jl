@@ -9,14 +9,13 @@
 # Stages (package functions, see their docstrings):
 #   1. reduction at K_RED: assemble_gkw_ball, two_sided_frame (CertifiedPseudospectra, Float64),
 #      refine_frame (BigFloat), far_block_bound, certify_split;
-#   2. eigenvalues: certify_exterior on |z| = R (the count of eigenvalues outside), then for each
-#      one a disc with a BigFloat centre, shrunk while count_disc certifies one eigenvalue, and
-#      the bridge to L (certify_gkw_disc, N(z) with beta_K);
-#   3. tail: the resolvent of L on |z| = R, so that ||R_N(n)|| <= M_R R^(n+1) for ||1|| = 1;
-#   4. coefficients at K_COEF from one Schur pair (the Dataverse deposit at K = 1024):
-#      schur_pair_defects once, then spectral_coefficient and normalized_eigenpair for each
-#      eigenvalue, with M_A and theta carried from the reduction by the reverse transfer;
-#   5. the CertifiedRecords record of the numbers the paper quotes, and data/web/.
+#   2. isolation: count_exterior on |z| = R (NEIG eigenvalues outside), then for each one a disc
+#      with a BigFloat centre holding exactly one eigenvalue of A_K, and the bridge to L
+#      (certify_gkw_disc, N(z) with beta_K), which gives M >= sup ||(z - L)^{-1}|| on it;
+#   3. tail: the resolvent of L on |z| = R, so that ||R_N(n)|| <= M_R R^(n+1) ||Q_N 1||;
+#   4. eigenvectors: a left frame by refine_frame on A_K^T, right and left eigenvectors from the
+#      two compressions, and residual_projector (the residual lemma) for P_j and lambda_j;
+#   5. the CertifiedRecords record, and the deposit files in schema gkw-certified/2.
 #
 # Output: ~/ResearchData/GKW_Data/<script>.<host>/, with data/, a README and the log.
 
@@ -35,9 +34,6 @@ const KS         = 20                                           # singular vecto
 const R_FRAME    = 1e-13                                        # Float64 eigendirections kept
 const STEPS      = parse(Int, get(ENV, "GKW_STEPS", "400"))    # BigFloat subspace iteration
 const N_SPLIT    = 5000                                         # splitting of C_2 and beta_K
-const K_COEF     = parse(Int, get(ENV, "GKW_K_COEF", "1024"))  # Schur pair for the coefficients
-const BITS_COEF  = 2048
-const SCHUR_DIR  = joinpath(homedir(), "ResearchData", "GKW_Data", "dataverse_HKM3Y2")
 const HOST = gethostname()
 const RUN = joinpath(homedir(), "ResearchData", "GKW_Data", "$SCRIPT.K$K_RED.$HOST")
 const CACHE = joinpath(RUN, "bulk")
@@ -47,7 +43,7 @@ const LOG = open(joinpath(RUN, "$SCRIPT.$HOST.log"), MODE === :scratch ? "w" : "
 say(args...) = (println(LOG, args...); println(args...); flush(LOG); flush(stdout))
 const T0 = time()
 header = run_header(GKWExperiments, "examples/$SCRIPT.jl"; mode = MODE, K_RED, BITS_RED, NEIG,
-    KS, R_FRAME, STEPS, N_SPLIT, K_COEF, BITS_COEF)
+    KS, R_FRAME, STEPS, N_SPLIT)
 say(header)
 
 stage(name) = joinpath(CACHE, "$name.jls")
@@ -83,115 +79,151 @@ say(@sprintf("K = %d: ||G22|| <= %.3e, ||A|| <= %.6f, gamma1 <= %.3e, gamma2 <= 
     K_RED, sc.gbar, sc.abar, sc.γ1, sc.γ2, sc.α))
 say(@sprintf("eps_K <= %.3e, beta_K <= %.6f", eps_red, beta_red))
 
-# ---------------------------------------------------------------------------- 2. eigenvalues
-# the radius of the exterior circle: between the far block and the NEIG-th eigenvalue of the model
-λG = sort(eigvals(Matrix{Complex{BigFloat}}(BallArithmetic.mid(sc.M)) \
-    Matrix{Complex{BigFloat}}(BallArithmetic.mid(sc.G))); by = abs, rev = true)
-# R between the NEIG-th and the next eigenvalue of the model (or the far block), geometric mean
+# ---------------------------------------------------------------------------- 2. isolation
+model_eigs(G, M) = eigen(Matrix{Complex{BigFloat}}(BallArithmetic.mid(M)) \
+                         Matrix{Complex{BigFloat}}(BallArithmetic.mid(G)))
+Er = model_eigs(sc.G, sc.M)
+ord = sortperm(abs.(Er.values); rev = true)
+λG = Er.values[ord]
 below = max(sc.gbar, length(λG) > NEIG ? Float64(abs(λG[NEIG + 1])) : 0.0)
 Rext = sqrt(Float64(abs(λG[NEIG])) * below)
-ext = cached(() -> certify_exterior(sc, Rext), "exterior")
-say(@sprintf("|z| = R = %.3e: %d eigenvalues outside, ok = %s", Rext, ext.count, ext.ok))
-ext.ok && ext.count == NEIG || error("the exterior count did not certify $NEIG eigenvalues")
+cnt_ext, ok_ext, chk_ext = cached(() -> count_exterior(sc, Rext), "exterior")
+say(@sprintf("|z| = R = %.3e: %d eigenvalues of A_K outside, ok = %s", Rext, cnt_ext, ok_ext))
+(ok_ext && cnt_ext == NEIG) || error("the exterior count did not certify $NEIG eigenvalues")
 
 discs = cached("discs") do
     out = []
-    for (j, λ) in enumerate(λG[1:NEIG])
-        # the isolation disc of certify_exterior, then smaller discs with a BigFloat centre
-        D = ext.discs[argmin([abs(d.center - ComplexF64(λ)) for d in ext.discs])]
-        iso = certify_gkw_disc(sc, Complex{BigFloat}(λ), BigFloat(D.radius); eps_K = eps_red,
-            B_norm = beta_red)
-        best = iso
-        ρ = BigFloat(D.radius)
-        while true
-            ρ /= 1e4
-            d = certify_gkw_disc(sc, Complex{BigFloat}(λ), ρ; eps_K = eps_red, B_norm = beta_red)
-            (d.count_ok && d.count_AK == 1 && d.bridge_ok) || break
-            best = d
-        end
-        say(@sprintf("  j = %2d: λ = %+.16e, isolation r = %.2e (α = %.1e), enclosure r = %.2e (α = %.1e)",
-            j, Float64(real(λ)), Float64(iso.radius), iso.alpha, Float64(best.radius), best.alpha))
-        push!(out, (; j, iso, tight = best))
+    for j in 1:NEIG
+        λ = λG[j]
+        dmin = minimum(abs(λ - λG[i]) for i in 1:NEIG if i != j; init = BigFloat(Inf))
+        r = min(dmin, abs(λ) - Rext) * BigFloat(0.45)
+        d = certify_gkw_disc(sc, Complex{BigFloat}(λ), r; eps_K = eps_red, B_norm = beta_red)
+        (d.count_ok && d.count_AK == 1 && d.bridge_ok) || error("isolation failed for j = $j")
+        say(@sprintf("  j = %2d: λ ≈ %+.16e, r = %.3e, α = %.2e, M_L = %.3e", j,
+            Float64(real(λ)), Float64(r), d.alpha, d.resolvent_L))
+        push!(out, d)
     end
     out
 end
 
 # ---------------------------------------------------------------------------- 3. tail
 tail = cached("tail") do
-    chk = ext.exterior
-    RA = up(1 / big(chk.floor))
+    RA = up(1 / big(chk_ext.floor))
     N = one_sided_resolvent_bound(RA, beta_red, Rext)
     M_R, ok = certified_resolvent_bound(N, eps_red)
     ok || error("the bridge failed on |z| = R")
-    (; rho = Rext, M_R, prefactor = M_R)          # ||R_N(n)|| <= M_R R^(n+1), ||1|| = 1
+    (; rho = Rext, M_tail = M_R)
 end
-say(@sprintf("tail: ||R_%d(n)|| <= %.3e * (%.3e)^(n+1)", NEIG, tail.prefactor, tail.rho))
+say(@sprintf("tail: sup_{|z|=R} ||(z - L)^{-1}|| <= %.3e, R = %.3e", tail.M_tail, tail.rho))
 
-# ---------------------------------------------------------------------------- 4. coefficients
-setprecision(ArbFloat, BITS_COEF); setprecision(BigFloat, BITS_COEF)
-Acoef = cached(() -> assemble_gkw_ball(K_COEF), "assemble_coef")
-QT = cached("schur_pair"; reuse = MODE !== :scratch) do
-    if K_COEF == 1024 && isdir(SCHUR_DIR)
-        load_schur_pair(joinpath(SCHUR_DIR, "gkw_schur_Q_K1024.tsv.gz"),
-            joinpath(SCHUR_DIR, "gkw_schur_T_K1024.tsv.gz"), K_COEF + 1)
-    else
-        F = schur(Complex{BigFloat}.(BallArithmetic.mid(Acoef)))
-        (F.Z, F.T)
-    end
+# ---------------------------------------------------------------------------- 4. eigenvectors
+W = cached("left_frame"; reuse = MODE !== :scratch) do
+    At = BallMatrix(Matrix(transpose(BallArithmetic.mid(Ab))), Matrix(transpose(BallArithmetic.rad(Ab))))
+    A64 = Float64.(BallArithmetic.mid(At))
+    W0, info = two_sided_frame(x -> A64 * x, x -> A64' * x, K_RED + 1, R_FRAME; ks = KS,
+        droptol = 1e-14)
+    refine_frame(At, W0; steps = STEPS)
 end
-δ, ε = cached(() -> schur_pair_defects(Acoef, QT[1], QT[2]), "schur_defects")
-eps_coef = up(GKWExperiments._arb_to_float64_upper(compute_Δ(K_COEF; N = N_SPLIT)))
-say(@sprintf("K = %d Schur pair: ||Q*Q - I|| <= %.3e, ||AQ - QT|| <= %.3e, eps_K <= %.3e",
-    K_COEF, Float64(δ), Float64(ε), eps_coef))
-
-coefs = cached("coefficients") do
+pairs = cached("eigenpairs") do
+    Am = BallArithmetic.mid(Ab)
+    Atm = Matrix(transpose(Am))
+    El = eigen(Matrix{Complex{BigFloat}}(W' * W) \ Matrix{Complex{BigFloat}}(W' * (Atm * W)))
     out = []
-    dT = diag(QT[2])
-    for D in discs
-        iso = D.iso
-        # ||R_L|| on the isolation circle, carried to K_COEF: ||R_{L_K}|| <= M/(1 - eps_K M),
-        # which also bounds ||R_{A_K}|| (the compression to Ran Pi_K)
-        RLK, _, okt = reverse_transfer_resolvent_bound(iso.resolvent_L, eps_coef)
-        okt || error("reverse transfer failed for j = $(D.j)")
-        r = Float64(iso.radius, RoundDown)
-        θ, okθ = projector_approximation_error_rigorous(2 * r * Float64(π, RoundUp) * (1 + 4eps()),
-            RLK, eps_coef)
-        okθ || error("bridge term failed for j = $(D.j)")
-        p = argmin(abs.(dT .- Complex{BigFloat}(iso.center)))
-        abs(dT[p] - Complex{BigFloat}(iso.center)) < r || error("no Schur eigenvalue in disc $(D.j)")
-        c = spectral_coefficient(QT[1], QT[2], p; δ, ε, M_A = RLK, r, theta = θ)
-        ell1, v, duals = normalized_eigenpair(c)
-        say(@sprintf("  j = %2d: ell_j(1) = %+.16e ± %.2e, ell_j(1) v_j(1) = %+.16e ± %.2e",
-            D.j, Float64(BallArithmetic.mid(ell1)), Float64(BallArithmetic.rad(ell1)),
-            Float64(real(BallArithmetic.mid(c.ell1))), Float64(BallArithmetic.rad(c.ell1))))
-        push!(out, (; j = D.j, coef = c, ell1, v, duals))
+    for (j, d) in enumerate(discs)
+        x = Q * Er.vectors[:, ord[j]]
+        il = argmin(abs.(El.values .- λG[j]))
+        w = W * El.vectors[:, il]
+        λ̂ = (transpose(w) * (Am * x)) / (transpose(w) * x)        # Rayleigh quotient
+        rp = residual_projector(Ab, x, conj.(w), λ̂; eps_K = eps_red, beta_K = beta_red,
+            M = d.resolvent_L)
+        rp.ok || error("the residual lemma failed for j = $j")
+        say(@sprintf("  j = %2d: |λ - λ̂| <= %.3e, ||P - x̂ŵ*|| <= %.3e, ρ_r = %.2e, ρ_l = %.2e",
+            j, Float64(rp.lambda_err), Float64(rp.proj_err), Float64(rp.rho_r), Float64(rp.rho_l)))
+        push!(out, rp)
     end
     out
 end
 
-# ---------------------------------------------------------------------------- 5. record
+# ---------------------------------------------------------------------------- 5. output
+# normalisation of the schema: v̂ unit with v̂(1) > 0, û(v̂) = 1, so v̂ ⊗ û = x̂ ŵ*
+function normalise(rp)
+    xm = BallArithmetic.mid.(rp.x); wm = BallArithmetic.mid.(rp.w)
+    s = sign(real(xm[1])) * sqrt(sum(abs2, xm))
+    v = xm / s
+    u = wm * conj(s)                       # û* = conj(s) ŵ*
+    return v, u
+end
+eigdata = [normalise(rp) for rp in pairs]
+stamp = ["schema: gkw-certified/2", "K = $K_RED", "precision_bits = $BITS_RED",
+    "GKWExperiments $(readchomp(`git -C $(pkgdir(GKWExperiments)) rev-parse HEAD`))",
+    "date $(now())", "host $HOST", "driver examples/$SCRIPT.jl"]
+fmtmid(x) = string(BigFloat(real(x)))
+fmtrad(x) = @sprintf("%.6e", Float64(x, RoundUp))
+dd = joinpath(RUN, "data")
+open(joinpath(dd, "gkw_spectral_data.$SCRIPT.$HOST.tsv"), "w") do io
+    foreach(l -> println(io, "# ", l), stamp)
+    println(io, "# _finite columns are not computed by this driver (NaN)")
+    println(io, join(["j", "lambda_mid", "lambda_rad", "circle_center", "circle_radius", "eps_K",
+        "resolvent_sup_LK", "alpha", "resolvent_sup_L", "proj_err_L_LK", "proj_rad_L", "ell1_mid",
+        "ell1_rad_finite", "P1_rad_L", "v_rad_finite", "v_rad_L", "ell1_sign_certified"], '\t'))
+    for (j, (rp, d, (v, u))) in enumerate(zip(pairs, discs, eigdata))
+        # the lemma bounds P − x̂ŵ* for the exact ŵ in the ball rp.w; the files carry its midpoint
+        pe = setrounding(BigFloat, RoundUp) do
+            rp.proj_err + rp.nx * sqrt(sum(BallArithmetic.rad(b)^2 for b in rp.w))
+        end
+        vrad = setrounding(() -> 2pe / (1 - pe), BigFloat, RoundUp)
+        ell1 = conj(u[1])                  # û((x−1)^0)
+        sgn = abs(real(ell1)) > pe ? "YES" : "NO"
+        println(io, join([j, fmtmid(rp.lambda), fmtrad(rp.lambda_err), fmtmid(d.center),
+            fmtrad(d.radius), fmtrad(eps_red), fmtrad(d.resolvent_LK), fmtrad(d.alpha),
+            fmtrad(d.resolvent_L), "NaN", fmtrad(pe), fmtmid(ell1), "NaN", fmtrad(pe), "NaN",
+            fmtrad(vrad), sgn], '\t'))
+    end
+end
+for (name, vec) in (("gkw_eigenvectors", e -> e[1]), ("gkw_duals", e -> conj.(e[2])))
+    open(joinpath(dd, "$name.$SCRIPT.$HOST.tsv"), "w") do io
+        foreach(l -> println(io, "# ", l), stamp)
+        println(io, "j\tk\tvalue")
+        for (j, e) in enumerate(eigdata), (k, c) in enumerate(vec(e))
+            println(io, j, '\t', k - 1, '\t', fmtmid(c))
+        end
+    end
+end
+# tail: ||R_N(n) f|| <= rho^(n+1) M_tail ||Q_N f||, Q_N = I − Σ P_j
+Pe = sum(rp.proj_err for rp in pairs)
+Q1 = setrounding(BigFloat, RoundUp) do
+    r1 = zeros(Complex{BigFloat}, K_RED + 1); r1[1] = 1
+    for (v, u) in eigdata
+        r1 .-= v .* conj(u[1])
+    end
+    sqrt(sum(abs2, r1)) + Pe
+end
+Qn = setrounding(BigFloat, RoundUp) do
+    1 + sum(sqrt(sum(abs2, v)) * sqrt(sum(abs2, u)) for (v, u) in eigdata) + Pe
+end
+open(joinpath(dd, "gkw_tail.$SCRIPT.$HOST.tsv"), "w") do io
+    foreach(l -> println(io, "# ", l), stamp)
+    println(io, "key\tvalue")
+    for (k, v) in (("N", NEIG), ("rho", fmtrad(tail.rho)), ("M_tail", fmtrad(tail.M_tail)),
+            ("Q1_norm", fmtrad(Q1)), ("Q_norm", fmtrad(Qn)), ("K", K_RED),
+            ("precision_bits", BITS_RED), ("eps_K", fmtrad(eps_red)))
+        println(io, k, '\t', v)
+    end
+end
+
 rows = Any[]
 push!(rows, summary_row("K_red", "exact", K_RED), summary_row("eps_K_red", "upper", eps_red),
     summary_row("beta_K_red", "upper", beta_red), summary_row("gbar", "upper", sc.gbar),
     summary_row("gamma1", "upper", sc.γ1), summary_row("gamma2", "upper", sc.γ2),
-    summary_row("R_exterior", "exact", Rext), summary_row("count_outside_R", "count", ext.count),
-    summary_row("tail_prefactor", "upper", tail.prefactor))
-for D in discs
-    c = D.tight.center
-    push!(rows, summary_row("lambda_$(D.j)_centre", "exact", real(Complex{BigFloat}(c))),
-        summary_row("lambda_$(D.j)_radius", "upper", BigFloat(D.tight.radius)))
+    summary_row("R_exterior", "exact", Rext), summary_row("count_outside_R", "count", cnt_ext),
+    summary_row("M_tail", "upper", tail.M_tail))
+for (j, rp) in enumerate(pairs)
+    push!(rows, summary_row("lambda_$(j)_mid", "exact", real(BigFloat(real(rp.lambda)))),
+        summary_row("lambda_$(j)_rad", "upper", rp.lambda_err),
+        summary_row("proj_$(j)_rad", "upper", rp.proj_err))
 end
-for C in coefs
-    m, r = BallArithmetic.mid(C.ell1), BallArithmetic.rad(C.ell1)
-    lo = setrounding(() -> m - r, BigFloat, RoundDown)
-    hi = setrounding(() -> m + r, BigFloat, RoundUp)
-    mp, rp = real(BallArithmetic.mid(C.coef.ell1)), BallArithmetic.rad(C.coef.ell1)
-    push!(rows, summary_row("ell_$(C.j)_1_lo", "lo", lo), summary_row("ell_$(C.j)_1_hi", "hi", hi),
-        summary_row("ell_$(C.j)_1_v_$(C.j)_1_lo", "lo", setrounding(() -> mp - rp, BigFloat, RoundDown)),
-        summary_row("ell_$(C.j)_1_v_$(C.j)_1_hi", "hi", setrounding(() -> mp + rp, BigFloat, RoundUp)))
-end
-rec = joinpath(RUN, "data", "$SCRIPT.summary.$HOST.tsv")
-isfile(rec) && MODE !== :continue && rm(rec)
+rec = joinpath(dd, "$SCRIPT.summary.$HOST.tsv")
+isfile(rec) && rm(rec)
 open_record(rec, header * @sprintf("# wall clock %.1f s\n", time() - T0), SUMMARY_COLUMNS;
     dataverse_safe = false)
 foreach(r -> append_record(rec, r), rows)
