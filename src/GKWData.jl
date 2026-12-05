@@ -299,8 +299,8 @@ big_x(x) = BigFloat(x)   # Rational inputs such as 1//3 are rounded once, at ful
 # bound γ_m = m u / (1 - m u) applies to the sum of absolute values. Final
 # radii are multiplied by (1 + 2^(20-p)) to cover the rounding of the radius
 # computation itself (a few hundred operations on positive numbers).
-gamma_m(m, p) = (u = big(2)^-p; m * u / (1 - m * u))
-inflate(r, p) = r * (1 + big(2)^(20 - p))
+gamma_m(m, p) = (u = ldexp(BigFloat(1), -p); m * u / (1 - m * u))
+inflate(r, p) = r * (1 + ldexp(BigFloat(1), 20 - p))
 
 # sup over x in [0,1] of the norm of f ↦ ∫_0^x f on H^2(D_1): with
 # w_k(x) = ((x-1)^{k+1} - (-1)^{k+1})/(k+1), |w_k| ≤ 2/(k+1), so
@@ -461,7 +461,7 @@ function digit_probability(d::SpectralData, n::Integer, k::Integer; density = no
         # at most sup|L^n f| times the rounding. For f = 1: L^n 1 ≤ 2 ln 2 · h ≤ 2,
         # with h = 1/((1+x) ln 2) invariant and 1 ≤ 2 ln 2 · h. For other f we
         # do not bound sup|L^n f|, and report the probability at the rounded points.
-        r = a.rad + b.rad + 8 * eps(abs(g) + 1) + (density === nothing ? 4 * eps(big(1)) : big(0))
+        r = a.rad + b.rad + 8 * eps(abs(g) + 1) + (density === nothing ? 4 * eps(BigFloat(1)) : big(0))
         Enclosure(g + a.mid - b.mid, inflate(r, precision(BigFloat)))
     end
 end
@@ -511,13 +511,13 @@ function power_series(d::SpectralData, n::Integer; tol = big(10)^-30)
         R = d.rho^(n + 1) * d.M_tail * d.Q1_norm          # ‖R_N(n) 1‖ in H^2(D_1)
         g = gamma_m(4N + 50, p)
         rad(k) = inflate((k == 0 ? big(pi) / sqrt(big(6)) : 1 / big(k)) * (err + R) +
-                         g * (absum[k+1] + abs(c[k+1])) + 4 * eps(abs(c[k+1]) + big(1) / 2^k), p)
+                         g * (absum[k+1] + abs(c[k+1])) + 4 * eps(abs(c[k+1]) + ldexp(BigFloat(1), -k)), p)
         coeffs = [Enclosure(c[k+1], rad(k)) for k in 0:deg]
         # Dropped terms on [0,1] (|x-1| ≤ 1): the computed ones (acc) and their
         # rounding errors; the errors of the modes and of R_N(n), whose integrated
         # coefficients e_{k-1}/k sum over k > deg to at most ‖e‖ (Σ_{k>deg} 1/k²)^{1/2}
         # ≤ ‖e‖/√deg (Cauchy–Schwarz); and the log2 series beyond the stored degree.
-        trunc = acc + (err + R) / sqrt(big(max(deg, 1))) + 2 * big(2)^-(K - 1) +
+        trunc = acc + (err + R) / sqrt(big(max(deg, 1))) + 2 * ldexp(BigFloat(1), -(K - 1)) +
                 g * sum(absum[deg+2:end]; init = zero(BigFloat))
         (coefficients = coeffs, truncation = inflate(trunc, p))
     end

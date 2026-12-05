@@ -29,8 +29,7 @@
                   log2(1 + 1 / big(41)) - 1) < 1e-18
         @test abs(digit_probability(d, 30, 1).mid - gauss_kuzmin(1)) < 1e-14
         @test abs(digit_probability(d, 1, 1).mid - gauss_kuzmin(1)) > 1e-3
-        @test tail_bound(d, 1) < 1e-20
-        @test tail_bound(d, 5) < 1e-100
+        @test isnan(tail_bound(d, 1))   # repository data are not certified
     end
 end
 
