@@ -33,7 +33,7 @@ using LinearAlgebra
 using BallArithmetic
 
 export load_schur_pair, schur_pair_defects, triangular_eigvec_balls, SpectralCoefficient,
-    spectral_coefficient
+    spectral_coefficient, normalized_eigenpair
 
 """
     load_schur_pair(qfile, tfile, n) -> (Q, T)
@@ -158,6 +158,52 @@ function spectral_coefficient(Q::AbstractMatrix, T::AbstractMatrix, p::Integer;
     col = [widen(Qx[i] * Qcw[1]) for i in 1:n]   # P_c e_0 = (Qx) (wᵀQ*)_0
     row = [widen(Qx[1] * Qcw[k]) for k in 1:n]   # e_0^* P_c = (Qx)_0 (wᵀQ*)
     return SpectralCoefficient(T[p, p], col[1], col, row, big(eS), big(theta), err)
+end
+
+@doc raw"""
+    normalized_eigenpair(sc::SpectralCoefficient) -> (ell1, v, duals)
+
+The convention of the paper: ``v_j`` of unit ``H^2(D_1)`` norm with ``v_j(1) > 0`` (real
+eigenvalue, real operator), and ``P_j = v_j \otimes \ell_j``. From ``P_j\mathbf 1 = \ell_j(\mathbf 1)v_j``,
+
+```math
+v_j = \frac{P_j\mathbf 1}{s\,\|P_j\mathbf 1\|},\qquad \ell_j(\mathbf 1) = s\,\|P_j\mathbf 1\|,
+\qquad s = \operatorname{sign}\bigl((P_j\mathbf 1)(1)\bigr),
+```
+
+and from ``e_0^*P_je_k = v_j(1)\,\ell_j(e_k)``, ``\ell_j(e_k) = (e_0^*P_je_k)/v_j(1)``. The norm uses
+the coefficients ``0..K`` in `sc.col`; the coefficients of ``P_j\mathbf 1`` beyond ``K`` come only
+from ``P_L - P_{L_K}`` (``P_{L_K}\mathbf 1 \in \operatorname{Ran}\Pi_K``), so their norm is at most
+`sc.theta`, and ``\|P_j\mathbf 1\|^2`` lies in ``[S, S + \vartheta^2]`` with ``S`` the sum over
+``0..K``. Throws unless the sign of ``(P_j\mathbf 1)(1)`` and of the norm are certified. Every
+entry is a real ball; the imaginary parts of the complex enclosures are dropped only after
+checking that each contains ``0``.
+"""
+function normalized_eigenpair(sc::SpectralCoefficient)
+    toreal(b) = begin
+        abs(imag(mid(b))) <= rad(b) || error("an imaginary part is not certified zero")
+        Ball(real(mid(b)), rad(b) + abs(imag(mid(b))))
+    end
+    col = toreal.(sc.col)
+    row = toreal.(sc.row)
+    c0 = col[1]
+    abs(mid(c0)) > rad(c0) || error("the sign of (P_j 1)(1) is not certified")
+    s = sign(mid(c0))
+    S = sum(b -> b * b, col)                        # ball enclosing Σ_{k≤K} |P_j 1|_k²
+    θ = big(sc.theta)
+    lo = setrounding(BigFloat, RoundDown) do
+        sqrt(max(mid(S) - rad(S), zero(BigFloat)))
+    end
+    hi = setrounding(BigFloat, RoundUp) do
+        sqrt(mid(S) + rad(S) + θ^2)
+    end
+    lo > 0 || error("the norm of P_j 1 is not certified positive")
+    nrm = Ball((lo + hi) / 2, setrounding(BigFloat, RoundUp) do; (hi - lo) / 2 + eps(hi); end)
+    ell1 = s * nrm
+    v = [b / ell1 for b in col]
+    v0 = v[1]
+    duals = [b / v0 for b in row]
+    return ell1, v, duals
 end
 
 end # module

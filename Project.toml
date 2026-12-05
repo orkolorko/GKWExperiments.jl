@@ -32,5 +32,5 @@ CertifiedPseudospectra = "0.1"
 julia = "1.12"
 
 [sources]
-CertifiedPseudospectra = {url = "https://github.com/JuliaBallArithmetic/CertifiedPseudospectra.jl.git", rev = "b13a35d4a73882f8363c5b569910754575f9c3c2"}
+CertifiedPseudospectra = {url = "https://github.com/JuliaBallArithmetic/CertifiedPseudospectra.jl.git", rev = "21d153bb1ae1899c87331d61676f63f19c41161b"}
 CertifiedRecords = {url = "https://github.com/orkolorko/CertifiedRecords.jl.git", rev = "0a9259c890aecc4f200ae5a21a36576c9fcffed2"}

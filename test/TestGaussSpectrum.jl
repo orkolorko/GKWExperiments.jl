@@ -64,5 +64,10 @@ using GenericLinearAlgebra
         @test abs(real(BallArithmetic.mid(ℓ)) - prod_ref) <= BallArithmetic.rad(ℓ) + 1e-25
         @test BallArithmetic.rad(ℓ) < 1e-4          # the bridge term at K = 48 (ε_48 ≈ 2e-8)
         @test BallArithmetic.mid(sc2.row[1]) == BallArithmetic.mid(sc2.col[1])
+        # the convention ‖v₂‖ = 1, v₂(1) > 0: the deposit's v₂(0) is positive, so its ℓ₂(1) applies
+        ℓ1n, v, duals = normalized_eigenpair(sc2)
+        @test abs(BallArithmetic.mid(ℓ1n) - ref) <= BallArithmetic.rad(ℓ1n) + 1e-25
+        @test abs(BallArithmetic.mid(v[1]) - big"0.5705092065900893148312340912") <= BallArithmetic.rad(v[1]) + 1e-25
+        @test abs(BallArithmetic.mid(duals[1]) - BallArithmetic.mid(ℓ1n)) <= BallArithmetic.rad(duals[1]) + BallArithmetic.rad(ℓ1n)
     end
 end

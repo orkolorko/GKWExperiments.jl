@@ -92,7 +92,7 @@ export GKWProjectorCertificate, certify_gkw_projector
 include("SpectralCoefficients.jl")
 using .SpectralCoefficients
 export load_schur_pair, schur_pair_defects, triangular_eigvec_balls, SpectralCoefficient,
-    spectral_coefficient
+    spectral_coefficient, normalized_eigenpair
 
 # Newton-Kantorovich eigenpair certification (defect-based, single-space)
 include("NewtonKantorovichCertification.jl")
