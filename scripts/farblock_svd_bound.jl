@@ -30,9 +30,9 @@ tstart = time()
 setprecision(ArbFloat, bits); setprecision(BigFloat, bits)
 M = gkw_matrix_direct_fast(ArbComplex(1.0, 0.0); K = K, threaded = true)
 Ab = BallMatrix(BigFloat, M)
-say(@sprintf("# K = %d, %d bits; max radius of A_K = %.3e", K, bits, Float64(maximum(abs.(rad(Ab))))))
+say(@sprintf("# K = %d, %d bits; max radius of A_K = %.3e", K, bits, Float64(maximum(abs.(BallArithmetic.rad(Ab))))))
 
-A = real.(mid(Ab))
+A = real.(BallArithmetic.mid(Ab))
 F = eigen(A)
 p = sortperm(abs.(F.values); rev = true)
 say(@sprintf("# |lambda_50| ~ %.6e, |lambda_51| ~ %.6e (floating point)",
