@@ -46,7 +46,7 @@ export dirichlet_zeta, hurwitz_zeta
 # GKW operator norm bounds and H² whitening
 include("Constants.jl")
 using .Constants
-export compute_C2, compute_Δ, is_certified
+export compute_C2, compute_beta_K, compute_Δ, is_certified
 export h2_whiten
 export _arb_to_float64_upper, _arb_to_bigfloat_upper
 
