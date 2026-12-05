@@ -87,7 +87,9 @@ say(@sprintf("eps_K <= %.3e, beta_K <= %.6f", eps_red, beta_red))
 # the radius of the exterior circle: between the far block and the NEIG-th eigenvalue of the model
 λG = sort(eigvals(Matrix{Complex{BigFloat}}(BallArithmetic.mid(sc.M)) \
     Matrix{Complex{BigFloat}}(BallArithmetic.mid(sc.G))); by = abs, rev = true)
-Rext = sqrt(Float64(abs(λG[NEIG])) * sc.gbar)
+# R between the NEIG-th and the next eigenvalue of the model (or the far block), geometric mean
+below = max(sc.gbar, length(λG) > NEIG ? Float64(abs(λG[NEIG + 1])) : 0.0)
+Rext = sqrt(Float64(abs(λG[NEIG])) * below)
 ext = cached(() -> certify_exterior(sc, Rext), "exterior")
 say(@sprintf("|z| = R = %.3e: %d eigenvalues outside, ok = %s", Rext, ext.count, ext.ok))
 ext.ok && ext.count == NEIG || error("the exterior count did not certify $NEIG eigenvalues")
