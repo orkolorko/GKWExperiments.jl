@@ -40,14 +40,20 @@
   function loadPlotly() {
     if (window.Plotly) return Promise.resolve(window.Plotly);
     return new Promise(function (resolve, reject) {
-      // Documenter loads RequireJS; Plotly's UMD wrapper would register itself
-      // as an anonymous AMD module instead of setting window.Plotly.
-      const savedDefine = window.define;
-      window.define = undefined;
+      // Documenter pages load RequireJS, and Plotly's UMD wrapper registers an
+      // anonymous AMD module when `define` exists.  Load it through RequireJS
+      // then; never hide `define`, or KaTeX (also loaded through RequireJS by
+      // Documenter) fails to register and no math on the page is typeset.
+      if (typeof window.requirejs === "function" && typeof window.define === "function" && window.define.amd) {
+        window.requirejs.config({ paths: { "gkw-plotly": PLOTLY_URL.replace(/\.js$/, "") } });
+        window.requirejs(["gkw-plotly"], function (P) { window.Plotly = window.Plotly || P; resolve(window.Plotly); },
+          function (err) { reject(new Error("could not load Plotly from " + PLOTLY_URL + ": " + err)); });
+        return;
+      }
       const s = document.createElement("script");
       s.src = PLOTLY_URL;
-      s.onload = function () { window.define = savedDefine; resolve(window.Plotly); };
-      s.onerror = function () { window.define = savedDefine; reject(new Error("could not load Plotly from " + PLOTLY_URL)); };
+      s.onload = function () { resolve(window.Plotly); };
+      s.onerror = function () { reject(new Error("could not load Plotly from " + PLOTLY_URL)); };
       document.head.appendChild(s);
     });
   }
