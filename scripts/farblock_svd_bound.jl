@@ -1,0 +1,54 @@
+# Rigorous upper bound on the far block of the reverse Ritz splitting of the GKW matrix A_K,
+# for the frame Q of the 50 leading eigenvectors (orthonormalised in BigFloat):
+#
+#   gbar  >= || (I - QQ*) A_K (I - QQ*) ||_2   by one rigorous SVD (BallArithmetic.svd_bound_L2_opnorm)
+#   gamma2 >= || (I - QQ*) A_K Q ||_2,  gamma1 >= || Q* A_K (I - QQ*) ||_2   (same routine)
+#
+# A_K is the Arb matrix converted to a BigFloat BallMatrix with its radii; Q is a point matrix
+# computed in floating point, and P = I - QQ* is formed in ball arithmetic, so the bounds hold for
+# the Q actually used. Q is not exactly orthonormal; ||Q*Q - I|| is bounded and printed, since the
+# two-block theorem for an almost-orthonormal frame (CertifiedPseudospectra, couplings.jl) needs it.
+#
+#   julia +1.12 --project=. -t 16 scripts/farblock_svd_bound.jl [K] [bits]
+
+using GKWExperiments, ArbNumerics, BallArithmetic, LinearAlgebra, GenericLinearAlgebra, Printf, Dates
+
+const SCRIPT = splitext(basename(@__FILE__))[1]
+K    = length(ARGS) >= 1 ? parse(Int, ARGS[1]) : 256
+bits = length(ARGS) >= 2 ? parse(Int, ARGS[2]) : 512
+host = gethostname()
+outdir = joinpath(homedir(), "ResearchData", "GKW_Data", "farblock_estimate", "data")
+mkpath(outdir)
+io = open(joinpath(outdir, "$SCRIPT.K$(K).b$(bits).$host.log"), "w")
+commit = readchomp(`git -C $(pkgdir(GKWExperiments)) rev-parse HEAD`)
+dirty = !isempty(readchomp(`git -C $(pkgdir(GKWExperiments)) status --porcelain`))
+say(args...) = (println(io, args...); println(args...); flush(io))
+say("# $SCRIPT.jl  commit $commit$(dirty ? " (dirty)" : "")  host $host  ",
+    "threads $(Threads.nthreads())  BLAS $(BLAS.get_num_threads())  $(now())")
+tstart = time()
+
+setprecision(ArbFloat, bits); setprecision(BigFloat, bits)
+M = gkw_matrix_direct_fast(ArbComplex(1.0, 0.0); K = K, threaded = true)
+Ab = BallMatrix(BigFloat, M)
+say(@sprintf("# K = %d, %d bits; max radius of A_K = %.3e", K, bits, Float64(maximum(abs.(rad(Ab))))))
+
+A = real.(mid(Ab))
+F = eigen(A)
+p = sortperm(abs.(F.values); rev = true)
+say(@sprintf("# |lambda_50| ~ %.6e, |lambda_51| ~ %.6e (floating point)",
+             Float64(abs(F.values[p[50]])), Float64(abs(F.values[p[51]]))))
+Q = Matrix(qr(real.(F.vectors[:, p[1:50]])).Q)[:, 1:50]
+
+Qb = BallMatrix(Q)
+n = size(A, 1)
+Pb = BallMatrix(Matrix{BigFloat}(I, n, n)) - Qb * Qb'
+orthdef = upper_bound_L2_opnorm(Qb' * Qb - BallMatrix(Matrix{BigFloat}(I, 50, 50)))
+t0 = time(); gbar = svd_bound_L2_opnorm(Pb * Ab * Pb); tg = time() - t0
+γ2 = svd_bound_L2_opnorm(Pb * Ab * Qb)
+γ1 = svd_bound_L2_opnorm(Qb' * Ab * Pb)
+say(@sprintf("||Q*Q - I|| <= %.3e", Float64(orthdef)))
+say(@sprintf("gbar   >= ||G22|| : %.6e   (rigorous SVD, %.1f s)", Float64(gbar), tg))
+say(@sprintf("gamma1 >= ||G12|| : %.6e", Float64(γ1)))
+say(@sprintf("gamma2 >= ||G21|| : %.6e", Float64(γ2)))
+say(@sprintf("# wall clock %.1f s", time() - tstart))
+close(io)
