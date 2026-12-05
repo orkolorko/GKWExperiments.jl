@@ -1,8 +1,7 @@
 # Data format (schema `gkw-certified/2`)
 
 This is the format of the certified files in the Dataverse deposit
-[doi:10.7910/DVN/HKM3Y2](https://doi.org/10.7910/DVN/HKM3Y2) from its second
-version on. `GKWExperiments.GKWData` reads it (see [Data](data.md)). Every
+[doi:10.7910/DVN/HKM3Y2](https://doi.org/10.7910/DVN/HKM3Y2). `GKWExperiments.GKWData` reads it (see [Data](data.md)). Every
 column name says which object is bounded, against what, and in which norm.
 
 ## Conventions
@@ -88,9 +87,7 @@ where ``Q_N = I - \sum_{j\le N} P_j``.
 
 ## The first deposit
 
-The files of the first version (`gkw_spectral_coefficients_K1024.tsv`,
-`gkw_eigenvectors_K1024.tsv`) predate this schema. Their error columns
-(`proj_error`, `eval_encl`, `M_inf`) were computed with an earlier form of the
-resolvent bridge, and the signs of ``\ell_j(\mathbf 1)`` and ``v_j`` follow the
-phase of the Schur vectors. `GKWData` reads those files for their midpoints
-only, and reports every radius as `NaN`.
+The first version of the deposit used another layout, whose error columns
+were computed with an earlier form of the resolvent bridge and whose signs of
+``\ell_j(\mathbf 1)`` and ``v_j`` followed the phase of the Schur vectors. Its
+files are not part of the current version. `GKWData` does not read them.

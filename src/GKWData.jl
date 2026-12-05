@@ -10,12 +10,11 @@ The data come from the Harvard Dataverse deposit
 `data/` folder (`load_spectral_data(:repo)`).
 
 The functions return an [`Enclosure`](@ref) `mid ± rad`. The radius is
-rigorous only for data in the `gkw-certified/2` schema (see the "Data format"
-page of the documentation), whose columns state exactly what each radius
-bounds. For the data deposited before that schema, and for the repository
-files, the radius is `NaN`: their error columns were computed with an earlier
-version of the resolvent bridge and are not certified, so only the midpoints
-are used.
+rigorous for the deposit, whose files follow the `gkw-certified/2` schema (see
+the "Data format" page of the documentation): its columns state exactly what
+each radius bounds. For the repository files the radius is `NaN`: their error
+columns were computed with an earlier version of the resolvent bridge and are
+not certified, so only the midpoints are used.
 """
 module GKWData
 
@@ -34,9 +33,6 @@ const GKW_SCHEMA = "gkw-certified/2"
 "Files of the `gkw-certified/2` schema read by [`load_spectral_data`](@ref)."
 const SCHEMA_FILES = ["gkw_spectral_data.tsv", "gkw_eigenvectors.tsv", "gkw_duals.tsv",
                       "gkw_tail.tsv", "README.md"]
-"Files of the first deposit (uncertified error columns)."
-const LEGACY_FILES = ["gkw_spectral_coefficients_K1024.tsv", "gkw_eigenvectors_K1024.tsv",
-                      "gkw_resolvent_certification.tsv", "README.md"]
 
 const REPO_DATA = normpath(joinpath(@__DIR__, "..", "data"))
 
@@ -103,9 +99,8 @@ is_certified_data(d::SpectralData) = d.certified
                             all = false, force = false) -> dir
 
 Download the data from the Harvard Dataverse deposit $(GKW_DATAVERSE_DOI) into
-`dir`. By default this fetches the files of the `$(GKW_SCHEMA)` schema if the
-latest published version has them, and the files of the first deposit
-otherwise (with a warning: those are not certified). Files already present are
+`dir`. By default this fetches the files of the `$(GKW_SCHEMA)` schema that
+[`load_spectral_data`](@ref) reads. Files already present are
 skipped unless `force = true`. With `all = true`, every file of the deposit is
 downloaded, including the Galerkin matrix and the Schur factors (several
 hundred MB).
@@ -130,8 +125,7 @@ function download_certified_data(dir::AbstractString = joinpath(homedir(), ".gkw
     elseif haskey(available, SCHEMA_FILES[1])
         SCHEMA_FILES
     else
-        @warn "The latest version of $doi predates the $(GKW_SCHEMA) schema; its error columns are not certified."
-        LEGACY_FILES
+        error("the latest published version of $doi has no $(SCHEMA_FILES[1]): it predates the $(GKW_SCHEMA) schema")
     end
     for name in wanted
         haskey(available, name) || (@warn "$name is not in $doi"; continue)
@@ -222,16 +216,16 @@ end
 Read the spectral data from a directory of downloaded files (see
 [`download_certified_data`](@ref)), or from this repository's `data/` folder.
 
-Files in the `$(GKW_SCHEMA)` schema (`gkw_spectral_data.tsv`,
-`gkw_eigenvectors.tsv`, `gkw_tail.tsv` and optionally `gkw_duals.tsv`) give
-certified radii. Files of the first deposit (`gkw_spectral_coefficients_K1024.tsv`,
-`gkw_eigenvectors_K1024.tsv`) and the repository files are read for their
-midpoints only, and every radius is `NaN`.
+A directory must hold the `$(GKW_SCHEMA)` files `gkw_spectral_data.tsv`,
+`gkw_eigenvectors.tsv`, `gkw_tail.tsv` and optionally `gkw_duals.tsv`; they give
+certified radii. The repository files are read for their midpoints only, and
+every radius is `NaN`.
 """
 function load_spectral_data(dir::AbstractString; precision::Int = 2048)
     setprecision(BigFloat, precision) do
-        sd = joinpath(dir, "gkw_spectral_data.tsv")
-        isfile(sd) ? load_schema2(dir, precision) : load_legacy(dir, precision)
+        isfile(joinpath(dir, "gkw_spectral_data.tsv")) ||
+            error("no gkw_spectral_data.tsv in $dir: expected files in the $(GKW_SCHEMA) schema")
+        load_schema2(dir, precision)
     end
 end
 
@@ -251,18 +245,6 @@ function load_schema2(dir, precision)
                  V, integrate_coefficients(V), U,
                  tail["rho"], tail["M_tail"], tail["Q1_norm"], tail["Q_norm"],
                  true, precision, "Dataverse $(GKW_DATAVERSE_DOI) ($(GKW_SCHEMA)), files in $dir")
-end
-
-function load_legacy(dir, precision)
-    @warn "Reading data that predate the $(GKW_SCHEMA) schema: their error columns are not certified, so all radii are NaN."
-    t = table(joinpath(dir, "gkw_spectral_coefficients_K1024.tsv"))
-    lambda = bigcol(t, "lambda_j")
-    N = length(lambda)
-    V = long_matrix(joinpath(dir, "gkw_eigenvectors_K1024.tsv"), N)
-    rho, M, Q1 = legacy_tail()
-    SpectralData(lambda, nans(N), bigcol(t, "ell_j_1"), nans(N), nans(N), nans(N), nans(N),
-                 V, integrate_coefficients(V), zeros(BigFloat, 0, N), rho, M, Q1, big(NaN),
-                 false, precision, "first Dataverse deposit, files in $dir (not certified)")
 end
 
 function load_spectral_data(src::Symbol; precision::Int = 1024)

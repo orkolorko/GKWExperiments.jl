@@ -107,21 +107,7 @@ end
         println("GKWData: F_1(1/2) = ", F)
     end
 
-    # The first deposit's layout is read for midpoints only.
-    legacy = mktempdir()
-    setprecision(BigFloat, 512) do
-        cp(joinpath(dir, "gkw_eigenvectors.tsv"), joinpath(legacy, "gkw_eigenvectors_K1024.tsv"))
-        t = [split(l, '\t') for l in eachline(joinpath(dir, "gkw_spectral_data.tsv")) if !startswith(l, '#')][2:end]
-        open(joinpath(legacy, "gkw_spectral_coefficients_K1024.tsv"), "w") do io
-            println(io, "j\tlambda_j\tell_j_1\tell_radius")
-            for r in t
-                println(io, r[1], '\t', r[2], '\t', r[12], "\t1e-40")
-            end
-        end
-    end
-    dl = load_spectral_data(legacy; precision = 512)
-    @test !is_certified_data(dl)
-    @test isnan(distribution_function(dl, 1, 1 // 2).rad)
+    @test_throws ErrorException load_spectral_data(mktempdir())
 
     # Parsing of a Dataverse file listing.
     json = """{"data":[{"label":"a.tsv","dataFile":{"id":11,"persistentId":"","filename":"a.tab","originalFileName":"a.tsv"}},

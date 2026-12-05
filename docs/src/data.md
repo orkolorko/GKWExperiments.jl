@@ -7,25 +7,24 @@ The certified spectral data behind the paper are deposited at
 > I. Nisoli, *Eigenvalue, eigenvectors, projection coefficients and data for the GKW map*,
 > Harvard Dataverse, [doi:10.7910/DVN/HKM3Y2](https://doi.org/10.7910/DVN/HKM3Y2).
 
-The table below lists the files of the first version; from the second version
-on the files follow the [`gkw-certified/2` schema](data_schema.md). They come
-from the run at ``K = 1024`` (Galerkin matrix of size ``1025``) in
-2048-bit arithmetic (about 617 decimal digits). The files are written by
-`scripts/prepare_dataverse_K1024.jl` (and `scripts/prepare_dataverse_K512.jl`
-for the cross-check at ``K = 512``):
+The files come from the certification run at ``K = 1024`` (Galerkin matrix
+of size ``1025``) in 2048-bit arithmetic, and follow the
+[`gkw-certified/2` schema](data_schema.md), which says exactly what each
+radius bounds:
 
 | File | Contents |
 |------|----------|
-| `gkw_spectral_coefficients_K1024.tsv` | For ``j = 1,\dots,50``: ``\lambda_j``, ``\ell_j(\mathbf 1)`` and its radius, eigenvector error, eigenvalue enclosure radius, projector error ``\vartheta_j``, resolvent bound ``M_{\infty,j}``, excluding circle radius ``r_j``, sign certificate |
-| `gkw_eigenvectors_K1024.tsv` | Coefficients of ``v_j`` in the basis ``(x-1)^k``, ``k = 0,\dots,1024``, unit-normalised |
-| `gkw_resolvent_certification.tsv` | Resolvent certification on the excluding circles ``\Gamma_j`` (simplicity of each eigenvalue) |
-| `gkw_matrix_K1024.tsv.gz` | The Galerkin matrix ``A_{1024}`` (midpoints), as `i, j, re, im` |
-| `gkw_schur_Q_K1024.tsv.gz`, `gkw_schur_T_K1024.tsv.gz` | Schur factors ``A_{1024} = Q T Q^*`` |
-| `gkw_schur_error_K1024.tsv` | Schur residual, orthogonality defect, ``\varepsilon_K``, ``\|A_K\|`` |
-| `gkw_certification_log_K1024.txt` | Full log of the certification run |
-| `README.md` | Description of every column, and how to read the files |
+| `gkw_spectral_data.tsv` | For ``j = 1,\dots,50``: ``\lambda_j``, the excluding circles and resolvent bounds, projector errors, ``\ell_j(\mathbf 1)``, eigenvector errors |
+| `gkw_eigenvectors.tsv` | Coefficients of ``\hat v_j`` in the basis ``(x-1)^k`` |
+| `gkw_duals.tsv` | The dual vectors ``\hat u_j((x-1)^k)``, for other initial densities |
+| `gkw_tail.tsv` | The constants of the bound on the remainder ``R_{50}(n)`` |
+| `gkw_resolvent_certification.tsv` | Certification of each excluding circle ``\Gamma_j`` |
+| `gkw_pseudospectra_regions.tsv`, `gkw_pseudospectra.tsv` | Certified bounds on ``\sigma_{\min}(z - L_K)`` on grids |
+| `gkw_matrix_K1024.tsv.gz`, `gkw_schur_Q_K1024.tsv.gz`, `gkw_schur_T_K1024.tsv.gz`, `gkw_schur_error_K1024.tsv` | The Galerkin matrix, its Schur factors and their error bounds |
+| `README.md` | Description of every column, and the certification log |
 
-The dataset page has the authoritative list and the checksums.
+The dataset page has the authoritative list and the checksums. The first
+version of the deposit used another layout, which is no longer supported.
 
 ### Reading the files
 
@@ -35,11 +34,12 @@ describe the columns. BigFloat values are written in full, so parse them with
 
 ```julia
 setprecision(BigFloat, 2048)
-rows = [split(l, '\t') for l in eachline("gkw_spectral_coefficients_K1024.tsv")
+rows = [split(l, '\t') for l in eachline("gkw_spectral_data.tsv")
         if !startswith(l, '#') && !isempty(l)]
 header, rows = rows[1], rows[2:end]
-λ = [parse(BigFloat, r[2]) for r in rows]
-ℓ = [parse(BigFloat, r[3]) for r in rows]
+col(name) = findfirst(==(name), header)
+λ = [parse(BigFloat, r[col("lambda_mid")]) for r in rows]
+ℓ = [parse(BigFloat, r[col("ell1_mid")]) for r in rows]
 ```
 
 The compressed matrices can be streamed with CodecZlib:
@@ -86,8 +86,8 @@ the Schur factors (several hundred MB). `scripts/explore_local.jl` reproduces
 the plots of the Explore page.
 
 Each function returns an `Enclosure`, printed as `mid ± rad`. The radius is
-rigorous for data in the [`gkw-certified/2` schema](data_schema.md). The
-second version of the deposit uses that schema. The radius accounts for the
+rigorous for the deposit, whose files follow the
+[`gkw-certified/2` schema](data_schema.md). The radius accounts for the
 enclosures of ``\lambda_j``, the errors of the computed spectral projectors
 against those of ``L``, the remainder ``R_{50}(n)`` and the rounding errors of
 the BigFloat evaluation. The docstring of `deviation` gives the error budget.
@@ -95,10 +95,9 @@ With the dual vectors, `distribution_function`, `digit_probability` and
 `deviation` also accept `density = f`, the coefficients of an initial density
 in ``(x-1)^k``.
 
-The first version of the deposit, and the files in `data/`, are **not
-certified**: their error columns come from an earlier form of the resolvent
-bridge. `GKWData` reads them for their midpoints only, and reports every radius
-as `NaN`.
+The files in `data/` are **not certified**: their error columns come from an
+earlier form of the resolvent bridge. `load_spectral_data(:repo)` reads them for
+their midpoints only, and reports every radius as `NaN`.
 
 ## Files in this repository
 
