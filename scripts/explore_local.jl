@@ -26,7 +26,7 @@ end
 xs = range(0, 1; length = 201)
 p = plot(; xlabel = "x", ylabel = "F_n(x) - log2(1+x)", legend = :bottomright)
 for n in 0:3
-    plot!(p, xs, [Float64(deviation(d, n, x)) for x in xs]; label = "n = $n")
+    plot!(p, xs, [Float64(deviation(d, n, x).mid) for x in xs]; label = "n = $n")
 end
 savefig(p, joinpath(out, "deviation.pdf"))
 
@@ -34,12 +34,14 @@ savefig(p, joinpath(out, "deviation.pdf"))
 ks = 1:12
 println("\nk   P(a_2 = k)                     Gauss–Kuzmin")
 for k in ks
-    println(rpad(k, 4), rpad(string(Float64(digit_probability(d, 1, k))), 30), Float64(gauss_kuzmin(k)))
+    pk = digit_probability(d, 1, k)
+    println(rpad(k, 4), rpad(string(Float64(pk.mid), " ± ", Float64(pk.rad)), 40), Float64(gauss_kuzmin(k)))
 end
 
 # F_1 as a power series in (x - 1).
-c = power_series(d, 1; tol = big(10)^-30)
-println("\nF_1(x) = Σ c_k (x-1)^k, degree $(length(c) - 1); first coefficients:")
+ps = power_series(d, 1; tol = big(10)^-30)
+c = ps.coefficients
+println("\nF_1(x) = Σ c_k (x-1)^k, degree $(length(c) - 1), dropped terms ≤ $(Float64(ps.truncation)); first coefficients:")
 foreach(k -> println("  c_$k = ", c[k+1]), 0:5)
 
 # Eigenvalues and eigenfunctions.
@@ -48,7 +50,7 @@ p = scatter(1:length(d.lambda), Float64.(abs.(d.lambda)); yscale = :log10, xlabe
 savefig(p, joinpath(out, "eigenvalues.pdf"))
 p = plot(; xlabel = "x", ylabel = "v_j(x)")
 for j in 1:6
-    plot!(p, xs, [Float64(eigenfunction(d, j, x)) for x in xs]; label = "v_$j")
+    plot!(p, xs, [Float64(eigenfunction(d, j, x).mid) for x in xs]; label = "v_$j")
 end
 savefig(p, joinpath(out, "eigenfunctions.pdf"))
 println("\nPlots written to $out/")
