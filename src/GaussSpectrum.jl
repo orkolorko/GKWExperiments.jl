@@ -30,10 +30,9 @@ using CertifiedPseudospectra
 import ..GKWDiscretization: gkw_matrix_direct_fast
 import ..EigenspaceCertification: bigfloat_ball_to_float64_ball
 import ..InfiniteDimensionalLift: one_sided_resolvent_bound, resolvent_bridge_condition,
-    certified_resolvent_bound, projector_approximation_error_rigorous
+    certified_resolvent_bound
 
 export assemble_gkw_ball, refine_frame, far_block_bound, GKWDiscCertificate, certify_gkw_disc
-export GKWProjectorCertificate, certify_gkw_projector
 
 """
     assemble_gkw_ball(K) -> BallMatrix{BigFloat}
@@ -66,7 +65,11 @@ function refine_frame(A::BallMatrix, Q0::AbstractMatrix; steps::Integer)
     Q = Matrix(qr(Matrix{T}(real.(Q0))).Q)[:, 1:size(Q0, 2)]
     Amr = eltype(Am) <: Complex ? real.(Am) : Am
     for _ in 1:steps
-        Q = Matrix(qr(Amr * Q).Q)[:, 1:size(Q, 2)]
+        Y = similar(Q)
+        Threads.@threads for j in axes(Q, 2)      # BigFloat products are generic: one column a task
+            Y[:, j] = Amr * Q[:, j]
+        end
+        Q = Matrix(qr(Y).Q)[:, 1:size(Q, 2)]
     end
     return Q
 end
@@ -105,8 +108,8 @@ multiplicity (the nonzero eigenvalues of ``\\Pi_K L`` are those of ``A_K``, and 
 ``\\Pi_K L + t(L - \\Pi_K L)``, ``t \\in [0,1]``, keeps the boundary in the resolvent set).
 """
 struct GKWDiscCertificate
-    center::ComplexF64
-    radius::Float64
+    center::Number
+    radius::Real
     count_AK::Int
     count_ok::Bool
     floor::Float64
@@ -129,113 +132,19 @@ floor of ``\\sigma_{\\min}(A_K - z)`` on the circle; then the bridge to ``L`` as
 (`compute_Δ`), `B_norm ≥ ‖Π_K L (I − Π_K)‖` (``C_2`` will do). `kwargs` go to `count_disc`.
 """
 function certify_gkw_disc(sc, c::Number, ρ::Real; eps_K::Real, B_norm::Real, kwargs...)
-    c = ComplexF64(c)
-    ρ = Float64(ρ)
+    # a centre or radius in BigFloat keeps the circle in BigFloat (CertifiedPseudospectra)
     cnt, okc, chk = count_disc(sc, c, ρ; kwargs...)
+    c, ρ = chk.center, chk.radius
     floor = chk.ok ? chk.floor : 0.0
     RA = floor > 0 ? Float64(1 / big(floor), RoundUp) : Inf
-    zmin = Float64(abs(big(real(c)) + im * big(imag(c))) - big(ρ), RoundDown)
+    zmin = setrounding(BigFloat, RoundDown) do
+        Float64(abs(Complex{BigFloat}(c)) - BigFloat(ρ), RoundDown)
+    end
     RLK = isfinite(RA) ? one_sided_resolvent_bound(RA, B_norm, zmin) : Inf
     ok_b, α = isfinite(RLK) ? resolvent_bridge_condition(RLK, eps_K) : (false, Inf)
     RL, ok_r = ok_b ? certified_resolvent_bound(RLK, eps_K) : (Inf, false)
     return GKWDiscCertificate(c, ρ, cnt, okc, floor, RA, RLK, RL, Float64(eps_K, RoundUp),
         Float64(B_norm, RoundUp), α, ok_b && ok_r)
-end
-
-@doc raw"""
-    GKWProjectorCertificate
-
-The Riesz projector ``P_j := P_L(\Gamma_j)`` of ``L`` for the circle ``\Gamma_j = \{|z - c| = \rho\}``,
-on the vectors ``e_k = (w-1)^k``, ``0 \le k \le K``, of ``\operatorname{Ran}\Pi_K``:
-
-- `col` encloses ``P_j e_0`` (``e_0 = \mathbf 1``): the Taylor coefficients at ``1`` of
-  ``P_j\mathbf 1``, indices ``0, \dots, K``, each entry a ball;
-- `row` encloses ``e_0^* P_j e_k`` for ``k = 0, \dots, K``; for a simple eigenvalue
-  ``P_j = v_j \otimes \ell_j`` with ``v_j`` normalised by ``e_0^* v_j = 1``, so `row[k+1]` encloses
-  ``\ell_j(e_k)``, `row[1]` = `col[1]` encloses ``\ell_j(\mathbf 1)``, and `col / row[1]` the
-  coefficients of ``v_j``;
-- `err` bounds ``\|P_j - Q P_H M^{-1} Q^*\|`` on ``\operatorname{Ran}\Pi_K``, the sum of
-  `theta` (``P_L - P_{L_K}``, the bridge, `projector_approximation_error_rigorous` with the bound on
-  ``\|R_{L_K}\|``), `e` (``P_{A_K} - P_0``, Proposition prop:projector of the reverse Ritz paper,
-  CertifiedPseudospectra's `certify_projector`); the enclosure of ``P_H`` (`f`) is carried in the
-  balls of `col` and `row`, and `err` is added to every radius.
-
-Here ``P_{L_K} x = P_{A_K} x`` for ``x \in \operatorname{Ran}\Pi_K`` (lem:one-sided-resolvent),
-``P_0 = Z P_{G_{11}}(\Gamma_j) Z^*`` because ``\Gamma_j`` and its interior lie in ``\{|z| > \bar g\}``,
-and ``Z P_{G_{11}} Z^* = Q P_H M^{-1} Q^*`` with ``M = Q^*Q``, ``H = M^{-1} Q^*A_KQ`` and
-``Q = ZS``, ``S = M^{1/2}``: ``G_{11} = S^{-1}Q^*A_KQS^{-1} = S H S^{-1}``, so
-``P_{G_{11}} = S P_H S^{-1}``. ``P_H`` is enclosed by BallArithmetic's
-`compute_spectral_projector_schur` (ordered Schur form in BigFloat, Sylvester enclosure, and the
-error ``\|P_H - P_c\|`` from a resolvent bound on ``\Gamma_j``: ``\|(z - H)^{-1}\| \le \kappa(S)/\sigma_{11}``,
-``\kappa(S) \le ((1+\alpha)/(1-\alpha))^{1/2}``).
-
-The bound is rigorous but, for a frame invariant on the right only, not small: `e` is
-``r M M_0 \max(\gamma_1, \gamma_2)`` and ``\gamma_1 = \|G_{12}\|`` is of order ``10^{-1}`` for the GKW
-matrix, because the left eigenvectors do not lie in the range of ``Q``. At ``K = 48`` the radius of
-``\ell_2(\mathbf 1)`` is about ``1.6``. Which route replaces it is open (2026-12-05).
-"""
-struct GKWProjectorCertificate
-    center::ComplexF64
-    radius::Float64
-    count::Int
-    col::Vector
-    row::Vector
-    theta::Float64
-    e::Float64
-    err::Float64
-    ok::Bool
-end
-
-"""
-    certify_gkw_projector(sc, disc::GKWDiscCertificate) -> GKWProjectorCertificate
-
-The projector of [`GKWProjectorCertificate`](@ref) for the circle of `disc`, which must carry a
-certified count (`disc.count_ok`) and bridge (`disc.bridge_ok`).
-"""
-function certify_gkw_projector(sc, disc::GKWDiscCertificate)
-    c, ρ = disc.center, disc.radius
-    T = real(eltype(mid(sc.G)))
-    bad = GKWProjectorCertificate(c, ρ, disc.count_AK, Ball[], Ball[], Inf, Inf, Inf, false)
-    (disc.count_ok && disc.bridge_ok && disc.count_AK >= 1) || return bad
-    pc = certify_projector(sc, c, ρ; region = :interior)
-    pc.ok || return bad
-    # P_L − P_{L_K}: the bridge term on the circle, with the bound on ‖R_{L_K}‖
-    θ, okθ = projector_approximation_error_rigorous(2 * ρ * Float64(π, RoundUp) * (1 + 2eps()),
-        disc.resolvent_LK, disc.eps_K)
-    okθ || return bad
-    # M^{-1} = I + E, ‖E‖ ≤ α/(1 − α): an identity ball with that radius in every entry
-    k = sc.k
-    α = big(sc.α)
-    rE = setrounding(BigFloat, RoundUp) do
-        α / (1 - α)
-    end
-    Minv = BallMatrix(Matrix{T}(I, k, k), fill(T(rE), k, k))
-    H = Minv * sc.G
-    # resolvent of H on the circle: κ(S)/σ11, κ(S) ≤ ((1+α)/(1−α))^{1/2}
-    κS = setrounding(BigFloat, RoundUp) do
-        sqrt((1 + α) / (1 - α))
-    end
-    σ11 = pc.check.minσ11
-    σ11 > 0 || return bad
-    RH = setrounding(BigFloat, RoundUp) do
-        κS / big(σ11)
-    end
-    Hc = BallMatrix(Complex{T}.(mid(H)), rad(H))
-    ev = eigvals(mid(Hc))
-    idx = findall(λ -> abs(λ - c) < ρ, ev)
-    length(idx) == disc.count_AK || return bad
-    F = schur(mid(Hc))
-    pos = findall(λ -> abs(λ - c) < ρ, diag(F.T))
-    PH = compute_spectral_projector_schur(Hc, pos; resolvent_bound = RH, contour_radius = ρ,
-        schur_data = (F.Z, F.T)).projector
-    Qb = BallMatrix(Matrix{Complex{T}}(sc.Q))
-    Qh = BallMatrix(Matrix(adjoint(mid(Qb))))
-    W = Qb * (PH * (Minv * Qh))                  # Q P_H M^{-1} Q*
-    err = Float64(big(θ) + big(pc.bound), RoundUp)
-    widen(v) = [Ball(mid(x), setrounding(() -> rad(x) + T(err), T, RoundUp)) for x in v]
-    col = widen(W[:, 1])
-    row = widen(W[1, :])
-    return GKWProjectorCertificate(c, ρ, disc.count_AK, col, row, θ, pc.bound, err, true)
 end
 
 end # module

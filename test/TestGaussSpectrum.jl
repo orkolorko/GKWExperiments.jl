@@ -33,19 +33,10 @@ using GenericLinearAlgebra
         d0 = certify_gkw_disc(sc, 0.5, 0.05; eps_K = eps_K, B_norm = βK)
         @test d0.count_ok && d0.count_AK == 0 && d0.bridge_ok
 
-        # the projector on the circle of radius 0.05 around λ₂: ℓ₂(1) against the value of
-        # data/spectral_coefficients_K256.txt (ordered Schur route, K = 256),
-        # 0.4512057683733250347783247472920695716000747798253878350355161935199...
+        # the circle of radius 0.05 around λ₂, for the projector below; ℓ₂(1) of
+        # data/spectral_coefficients_K256.txt (ordered Schur route, K = 256) is `ref`
         d2 = certify_gkw_disc(sc, λ2, 0.05; eps_K = eps_K, B_norm = βK)
-        pj = certify_gkw_projector(sc, d2)
-        @test pj.ok
-        ℓ2 = pj.row[1]
         ref = big"0.4512057683733250347783247472920695716000747798253878350355161935199"
-        @test abs(real(BallArithmetic.mid(ℓ2)) - ref) <= BallArithmetic.rad(ℓ2)
-        @test BallArithmetic.mid(pj.col[1]) == BallArithmetic.mid(pj.row[1])
-        # the enclosure holds but is wide: e = r M M0 max(γ1, γ2) with γ1 = ‖G12‖ not small for a
-        # frame invariant on the right only (see the docstring of GKWProjectorCertificate)
-        @test pj.e > 1e-3
 
         # the same coefficient from one Schur pair of A_K (no reordering), with M_A from the
         # reduction's disc and the bridge term at K

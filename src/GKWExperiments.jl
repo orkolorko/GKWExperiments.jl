@@ -86,7 +86,6 @@ export projector_approximation_error_rigorous
 include("GaussSpectrum.jl")
 using .GaussSpectrum
 export assemble_gkw_ball, refine_frame, far_block_bound, GKWDiscCertificate, certify_gkw_disc
-export GKWProjectorCertificate, certify_gkw_projector
 
 # Spectral coefficients and duals from one Schur pair, without reordering
 include("SpectralCoefficients.jl")
