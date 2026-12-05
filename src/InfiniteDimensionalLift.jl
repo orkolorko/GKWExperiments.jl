@@ -38,7 +38,7 @@ using CertifiedPseudospectra.CertifScripts: CertificationCircle, run_certificati
     compute_schur_and_error
 
 export InfiniteDimCertificationResult
-export resolvent_bridge_condition, certified_resolvent_bound
+export resolvent_bridge_condition, certified_resolvent_bound, one_sided_resolvent_bound
 export eigenvalue_inclusion_radius, projector_approximation_error
 export newton_kantorovich_error
 export certify_eigenvalue_lift, verify_spectral_gap
@@ -105,45 +105,72 @@ end
 # Core Resolvent Bridge Functions
 # ============================================================================
 
+# Directed rounding for the scalar bounds below: BigFloat at 256 bits with an explicit
+# rounding mode (Base supports it for BigFloat), returned as Float64 rounded the same way.
+_up(f) = Float64(setrounding(f, BigFloat, RoundUp), RoundUp)
+_down(f) = Float64(setrounding(f, BigFloat, RoundDown), RoundDown)
+_bf(x) = BigFloat(x)
+
 """
-    resolvent_bridge_condition(resolvent_norm::Real, truncation_error::Real)
+    one_sided_resolvent_bound(resolvent_A::Real, B_norm::Real, zmin::Real) -> Float64
 
-Check the small-gain condition for the resolvent bridge (Lemma 4 in reference).
-
-The condition `α = ε_K · ‖R_{A_k}(z)‖ < 1` ensures that `z ∈ ρ(L_r)`.
-
-# Returns
-- `(is_satisfied::Bool, alpha::Float64)` where alpha is the small-gain factor
+Upper bound on ``\\|(zI - L_K)^{-1}\\|`` for the one-sided truncation ``L_K = \\Pi_K L`` of the
+paper (Lemma lem:one-sided-resolvent). In the orthogonal splitting
+``H^2(D_1) = \\operatorname{Ran}\\Pi_K \\oplus \\operatorname{Ran}(I-\\Pi_K)``,
+``L_K = \\begin{pmatrix} A & B \\\\ 0 & 0 \\end{pmatrix}`` with ``A = A_K`` and
+``B = \\Pi_K L (I - \\Pi_K)``, so that
+``(zI - L_K)^{-1} = \\begin{pmatrix} R_A & R_A B/z \\\\ 0 & 1/z \\end{pmatrix}``,
+``R_A = (zI - A)^{-1}``, and
+```math
+\\|(zI - L_K)^{-1}\\| \\le N(z) := \\Bigl(\\|R_A\\|^2\\bigl(1 + \\|B\\|^2/|z|^2\\bigr) + 1/|z|^2\\Bigr)^{1/2}
+```
+(Cauchy-Schwarz on the first row). `resolvent_A ≥ ‖R_A(z)‖`, `B_norm ≥ ‖B‖` and
+`0 < zmin ≤ |z|` are bounds valid on the whole contour; the right-hand side increases in the
+first two and decreases in `zmin`, and is evaluated rounding up. ``\\|B\\| \\le \\|L\\|_{H^2(D_1)}
+\\le C_2`` since restriction from ``H^2(D_{3/2})`` to ``H^2(D_1)`` has norm at most 1.
 """
-function resolvent_bridge_condition(resolvent_norm::Real, truncation_error::Real)
-    α = Float64(truncation_error * resolvent_norm)
+function one_sided_resolvent_bound(resolvent_A::Real, B_norm::Real, zmin::Real)
+    zmin > 0 || return Inf
+    return _up() do
+        z2lo = setrounding(BigFloat, RoundDown) do
+            _bf(zmin)^2
+        end
+        Ra = _bf(resolvent_A)
+        sqrt(Ra^2 * (1 + _bf(B_norm)^2 / z2lo) + 1 / z2lo)
+    end
+end
+
+"""
+    resolvent_bridge_condition(resolvent_LK::Real, truncation_error::Real) -> (ok, α)
+
+Small-gain condition of the resolvent bridge: `α = ε_K · ‖(zI − L_K)⁻¹‖ < 1` gives
+`z ∈ ρ(L)`. `resolvent_LK` must bound the resolvent of the one-sided truncation `L_K = Π_K L`,
+for instance [`one_sided_resolvent_bound`](@ref), not the resolvent of the matrix `A_K` alone.
+`α` is evaluated rounding up.
+"""
+function resolvent_bridge_condition(resolvent_LK::Real, truncation_error::Real)
+    α = _up() do
+        _bf(truncation_error) * _bf(resolvent_LK)
+    end
     return α < 1.0, α
 end
 
 """
-    certified_resolvent_bound(resolvent_Ak::Real, truncation_error::Real)
+    certified_resolvent_bound(resolvent_LK::Real, truncation_error::Real) -> (bound, ok)
 
-Compute the certified resolvent bound for the infinite-dimensional operator.
-
-If `α = ε_K · ‖R_{A_k}(z)‖ < 1`, then (Lemma 4):
-```math
-\\|R_{L_r}(z)\\|_{(r)} \\leq \\frac{\\|R_{A_k}(z)\\|_{(r)}}{1 - \\alpha}
-```
-
-# Arguments
-- `resolvent_Ak`: Upper bound on ‖(zI - A_k)⁻¹‖_{(r)} from finite-dimensional computation
-- `truncation_error`: ε_K = C₂(2/3)^{K+1}
-
-# Returns
-- `(resolvent_Lr::Float64, is_valid::Bool)` where is_valid indicates if α < 1
+If `α = ε_K ‖(zI − L_K)⁻¹‖ < 1`, then
+``\\|(zI - L)^{-1}\\| \\le \\|(zI - L_K)^{-1}\\| / (1 - \\alpha)`` (Neumann series on
+``zI - L = (zI - L_K)(I - (zI - L_K)^{-1}(L - L_K))``). `resolvent_LK` as in
+[`resolvent_bridge_condition`](@ref); evaluated with directed rounding.
 """
-function certified_resolvent_bound(resolvent_Ak::Real, truncation_error::Real)
-    is_valid, α = resolvent_bridge_condition(resolvent_Ak, truncation_error)
-    if !is_valid
-        return Inf, false
+function certified_resolvent_bound(resolvent_LK::Real, truncation_error::Real)
+    is_valid, α = resolvent_bridge_condition(resolvent_LK, truncation_error)
+    is_valid || return Inf, false
+    den = _down() do
+        1 - _bf(α)
     end
-    resolvent_Lr = Float64(resolvent_Ak) / (1.0 - α)
-    return resolvent_Lr, true
+    den > 0 || return Inf, false
+    return _up(() -> _bf(resolvent_LK) / _bf(den)), true
 end
 
 # ============================================================================
@@ -157,12 +184,12 @@ end
 Compute the eigenvalue inclusion radius using the resolvent bridge.
 
 If Γ is a circle of radius r around λ_approx, and the small-gain condition
-`α = ε_K · sup_{z∈Γ} ‖R_{A_k}(z)‖ < 1` is satisfied, then Γ ⊂ ρ(L_r).
+`α = ε_K · sup_{z∈Γ} ‖(zI − L_K)⁻¹‖ < 1` is satisfied, then Γ ⊂ ρ(L_r).
 By the maximum principle, L_r has exactly one eigenvalue inside Γ.
 
 # Arguments
 - `λ_approx`: Approximate eigenvalue from discretization
-- `resolvent_on_circle`: Maximum of ‖(zI - A_k)⁻¹‖ on Γ
+- `resolvent_on_circle`: bound on ‖(zI - L_K)⁻¹‖ on Γ for L_K = Π_K L (see [`one_sided_resolvent_bound`](@ref))
 - `circle_radius`: Radius r of the circle Γ
 - `truncation_error`: ε_K
 
@@ -185,29 +212,28 @@ end
 
 Verify that a contour lies in the resolvent set of the infinite-dimensional operator.
 
-Uses the resolvent bridge: if `ε_K · sup_{z∈Γ} ‖R_{A_k}(z)‖ < 1`, then Γ ⊂ ρ(L_r).
+Uses the resolvent bridge: if `ε_K · sup_{z∈Γ} N(z) < 1`, with `N(z)` the
+[`one_sided_resolvent_bound`](@ref) built from `‖R_{A_k}(z)‖`, then Γ ⊂ ρ(L_r).
 
 # Arguments
 - `certification_result`: Result from `run_certification` containing resolvent bounds
-- `contour_center`: Center of the certification contour (unused, for API consistency)
-- `contour_radius`: Radius of the certification contour (unused, for API consistency)
+- `contour_center`, `contour_radius`: the circle; `|z| ≥ |center| − radius` on it enters the
+  one-sided resolvent bound
 - `N`: Splitting parameter for C₂ computation
+- `B_norm`: upper bound on ‖Π_K L (I − Π_K)‖, by default C₂
 
 # Returns
 - `(is_gap::Bool, gap_margin::Float64)` where gap_margin = 1 - α
 """
-function verify_spectral_gap(certification_result, ::Number,
-                              ::Real; N::Int=1000)
-    # Get resolvent bound from certification
+function verify_spectral_gap(certification_result, contour_center::Number,
+                              contour_radius::Real; N::Int=1000,
+                              B_norm::Real=_arb_to_float64_upper(compute_C2(N)))
     resolvent_Ak = certification_result.resolvent_original
-
-    # Compute truncation error
     K = size(certification_result.schur.T, 1) - 1
     ε_K = _arb_to_float64_upper(compute_Δ(K; N=N))
-
-    # Check small-gain condition
-    is_valid, α = resolvent_bridge_condition(resolvent_Ak, ε_K)
-
+    zmin = _down(() -> abs(_bf(real(contour_center)) + im * _bf(imag(contour_center))) - _bf(contour_radius))
+    resolvent_LK = one_sided_resolvent_bound(resolvent_Ak, B_norm, zmin)
+    is_valid, α = resolvent_bridge_condition(resolvent_LK, ε_K)
     return is_valid, 1.0 - α
 end
 
@@ -222,14 +248,14 @@ end
 Bound the spectral projector approximation error (Equation proj-diff in reference).
 
 ```math
-\\|P_{L_r}(\\Gamma) - P_{A_k}(\\Gamma)\\|_{(r)}
+\\|P_{L_r}(\\Gamma) - P_{L_K}(\\Gamma)\\|_{(r)}
 \\leq \\frac{|\\Gamma|}{2\\pi} \\sup_{z\\in\\Gamma}
-\\frac{\\|R_{A_k}(z)\\|_{(r)}^2 \\varepsilon_K}{1 - \\varepsilon_K \\|R_{A_k}(z)\\|_{(r)}}
+\\frac{\\|R_{L_K}(z)\\|_{(r)}^2 \\varepsilon_K}{1 - \\varepsilon_K \\|R_{L_K}(z)\\|_{(r)}}
 ```
 
 # Arguments
 - `contour_length`: |Γ| = 2πr for a circle of radius r
-- `resolvent_on_contour`: sup_{z∈Γ} ‖R_{A_k}(z)‖_{(r)}
+- `resolvent_on_contour`: bound on sup_{z∈Γ} ‖(zI − L_K)⁻¹‖ for L_K = Π_K L ([`one_sided_resolvent_bound`](@ref)); applied to `1` (which lies in Ran Π_K), P_{L_K} agrees with the spectral projector of A_K
 - `truncation_error`: ε_K
 
 # Returns
@@ -242,11 +268,15 @@ function projector_approximation_error(contour_length::Real, resolvent_on_contou
         return Inf, false
     end
 
-    numerator = resolvent_on_contour^2 * truncation_error
-    denominator = 1.0 - α
-    error_bound = (contour_length / (2π)) * (numerator / denominator)
-
-    return Float64(error_bound), true
+    den = _down(() -> 1 - _bf(α))
+    den > 0 || return Inf, false
+    error_bound = _up() do
+        twopi_lo = setrounding(BigFloat, RoundDown) do
+            2 * BigFloat(π)
+        end
+        _bf(contour_length) / twopi_lo * _bf(resolvent_on_contour)^2 * _bf(truncation_error) / _bf(den)
+    end
+    return error_bound, true
 end
 
 # ============================================================================
@@ -348,7 +378,8 @@ inf_result = certify_eigenvalue_lift(finite_result, cert_data, 1)
 """
 function certify_eigenvalue_lift(finite_dim_result::GKWEigenCertificationResult,
                                   certification_data, cluster_idx::Int;
-                                  r::Real=1.0, N::Int=1000)
+                                  r::Real=1.0, N::Int=1000,
+                                  B_norm::Real=_arb_to_float64_upper(compute_C2(N)))
     # Extract dimensions
     K = finite_dim_result.discretization_size - 1
 
@@ -370,9 +401,12 @@ function certify_eigenvalue_lift(finite_dim_result::GKWEigenCertificationResult,
     # Get resolvent bound from certification
     resolvent_Ak = certification_data.resolvent_original
     circle_radius = certification_data.circle.radius
+    circle_center = certification_data.circle.center
+    zmin = _down(() -> abs(_bf(real(circle_center)) + im * _bf(imag(circle_center))) - _bf(circle_radius))
+    resolvent_LK = one_sided_resolvent_bound(resolvent_Ak, B_norm, zmin)
 
-    # Check small-gain condition
-    is_valid, α = resolvent_bridge_condition(resolvent_Ak, ε_K)
+    # Check small-gain condition on the one-sided truncation
+    is_valid, α = resolvent_bridge_condition(resolvent_LK, ε_K)
 
     if !is_valid
         # Certification failed - return result indicating this
@@ -392,14 +426,14 @@ function certify_eigenvalue_lift(finite_dim_result::GKWEigenCertificationResult,
     end
 
     # Certified resolvent bound
-    resolvent_Lr, _ = certified_resolvent_bound(resolvent_Ak, ε_K)
+    resolvent_Lr, _ = certified_resolvent_bound(resolvent_LK, ε_K)
 
     # Eigenvalue inclusion: eigenvalue is within the circle radius
     eigenvalue_radius = circle_radius
 
     # Newton-Kantorovich error (assumes unit norm eigenvectors in H²(D_r))
     eigenvalue_error, eigenvector_error, _ = newton_kantorovich_error(
-        resolvent_Ak, 1.0, 1.0, ε_K
+        resolvent_LK, 1.0, 1.0, ε_K
     )
 
     # Use the tighter of the two bounds
@@ -443,7 +477,8 @@ Runs the resolvent certification and returns the infinite-dimensional bound.
 `InfiniteDimCertificationResult` with rigorous bounds.
 """
 function certify_eigenvalue_simple(A::BallMatrix, λ_approx::ComplexF64, circle_radius::Real;
-                                    K::Int, r::Real=1.0, N::Int=1000, samples::Int=128)
+                                    K::Int, r::Real=1.0, N::Int=1000, samples::Int=128,
+                                    B_norm::Real=_arb_to_float64_upper(compute_C2(N)))
     # Run resolvent certification
     circle = CertificationCircle(λ_approx, circle_radius; samples=samples)
     cert_data = run_certification(A, circle)
@@ -453,7 +488,9 @@ function certify_eigenvalue_simple(A::BallMatrix, λ_approx::ComplexF64, circle_
     ε_K = _arb_to_float64_upper(compute_Δ(K; N=N))
 
     resolvent_Ak = cert_data.resolvent_original
-    is_valid, α = resolvent_bridge_condition(resolvent_Ak, ε_K)
+    zmin = _down(() -> abs(_bf(real(λ_approx)) + im * _bf(imag(λ_approx))) - _bf(circle_radius))
+    resolvent_LK = one_sided_resolvent_bound(resolvent_Ak, B_norm, zmin)
+    is_valid, α = resolvent_bridge_condition(resolvent_LK, ε_K)
 
     if !is_valid
         return InfiniteDimCertificationResult(
@@ -462,9 +499,9 @@ function certify_eigenvalue_simple(A::BallMatrix, λ_approx::ComplexF64, circle_
         )
     end
 
-    resolvent_Lr, _ = certified_resolvent_bound(resolvent_Ak, ε_K)
+    resolvent_Lr, _ = certified_resolvent_bound(resolvent_LK, ε_K)
     eigenvalue_error, eigenvector_error, _ = newton_kantorovich_error(
-        resolvent_Ak, 1.0, 1.0, ε_K
+        resolvent_LK, 1.0, 1.0, ε_K
     )
 
     final_radius = min(circle_radius, eigenvalue_error)
@@ -672,7 +709,8 @@ function certify_eigenvalue_ordschur_direct(A_f64::BallMatrix, lambda_tgt::Numbe
                                             K::Int, r::Real=1.0, N::Int=5000,
                                             circle_radius::Real=0.0,
                                             circle_samples::Int=256,
-                                            schur_data_bf=nothing)
+                                            schur_data_bf=nothing,
+                                            B_norm::Real=_arb_to_float64_upper(compute_C2(N)))
     t0 = time()
     λ_tgt = ComplexF64(lambda_tgt)
 
@@ -819,9 +857,10 @@ function certify_eigenvalue_ordschur_direct(A_f64::BallMatrix, lambda_tgt::Numbe
 
     # Step 7: Small-gain check
     ε_K = _arb_to_float64_upper(compute_Δ(K; N=N))
-    α = setrounding(Float64, RoundUp) do
-        ε_K * resolvent_Mr
-    end
+    # one-sided truncation L_K = Π_K L: resolvent bound N(z) from that of A_K (lem:one-sided-resolvent)
+    zmin = _down(() -> abs(_bf(real(λ_tgt)) + im * _bf(imag(λ_tgt))) - _bf(circle_radius_f64))
+    resolvent_LK = one_sided_resolvent_bound(resolvent_Mr, B_norm, zmin)
+    _, α = resolvent_bridge_condition(resolvent_LK, ε_K)
     is_certified = α < 1.0
 
     # Eigenvalue radius = circle radius (direct, no backmap needed)
@@ -882,7 +921,8 @@ function certify_eigenvalue_schur_direct(A_f64::BallMatrix, schur_position::Int;
                                           K::Int, r::Real=1.0, N::Int=5000,
                                           circle_radius::Real=0.0,
                                           circle_samples::Int=256,
-                                          schur_data_bf=nothing)
+                                          schur_data_bf=nothing,
+                                          B_norm::Real=_arb_to_float64_upper(compute_C2(N)))
     t0 = time()
 
     # Step 1: BigFloat Schur decomposition
@@ -1056,9 +1096,10 @@ function certify_eigenvalue_schur_direct(A_f64::BallMatrix, schur_position::Int;
 
     # Step 7: Small-gain check
     ε_K = _arb_to_float64_upper(compute_Δ(K; N=N))
-    α = setrounding(Float64, RoundUp) do
-        ε_K * resolvent_Mr
-    end
+    # one-sided truncation L_K = Π_K L: resolvent bound N(z) from that of A_K (lem:one-sided-resolvent)
+    zmin = _down(() -> abs(_bf(real(λ_tgt)) + im * _bf(imag(λ_tgt))) - _bf(circle_radius_f64))
+    resolvent_LK = one_sided_resolvent_bound(resolvent_Mr, B_norm, zmin)
+    _, α = resolvent_bridge_condition(resolvent_LK, ε_K)
     is_certified = α < 1.0
 
     λ_radius = is_certified ? circle_radius_f64 : Inf
@@ -1115,7 +1156,8 @@ because it replaces:
 function certify_eigenvalue_schur_center_svd(A_f64::BallMatrix, schur_position::Int;
                                               K::Int, r::Real=1.0, N::Int=5000,
                                               circle_radius::Real=0.0,
-                                              schur_data_bf=nothing)
+                                              schur_data_bf=nothing,
+                                              B_norm::Real=_arb_to_float64_upper(compute_C2(N)))
     t0 = time()
 
     # Step 1: BigFloat Schur decomposition
@@ -1228,7 +1270,10 @@ function certify_eigenvalue_schur_center_svd(A_f64::BallMatrix, schur_position::
 
     # Step 8: Small-gain check
     ε_K          = _arb_to_float64_upper(compute_Δ(K; N=N))
-    α            = setrounding(Float64, RoundUp) do; ε_K * resolvent_Mr; end
+    # one-sided truncation L_K = Π_K L: resolvent bound N(z) from that of A_K (lem:one-sided-resolvent)
+    zmin         = _down(() -> abs(_bf(real(λ_tgt)) + im * _bf(imag(λ_tgt))) - _bf(circle_radius_f64))
+    resolvent_LK = one_sided_resolvent_bound(resolvent_Mr, B_norm, zmin)
+    _, α         = resolvent_bridge_condition(resolvent_LK, ε_K)
     is_certified = α < 1.0
     λ_radius     = is_certified ? circle_radius_f64 : Inf
     timing       = time() - t0
@@ -1275,9 +1320,9 @@ struct TwoStageCertificationResult
     stage1_K::Int
     stage1_circle_radius::Float64
     stage1_resolvent_Ak::Float64      # ‖R_{A_{K_low}}‖ on Γ
-    stage1_alpha::Float64              # ε_{K_low} · resolvent_Ak
+    stage1_alpha::Float64              # ε_{K_low} · N(z), N the one-sided resolvent bound
     stage1_eps_K::Float64
-    stage1_M_inf::Float64              # ‖R_{L_r}‖ = resolvent_Ak / (1 - α₁)
+    stage1_M_inf::Float64              # ‖R_{L_r}‖ ≤ N / (1 - α₁)
     stage1_is_certified::Bool
     # Stage 2 (NK at K_high)
     stage2_K::Int
@@ -1287,11 +1332,11 @@ struct TwoStageCertificationResult
     stage2_eigenvector_radius::Float64
     stage2_is_certified::Bool
     # Transfer bridge
-    transfer_resolvent_Ak_high::Float64 # ‖R_{A_{K_high}}‖ via reverse transfer
+    transfer_resolvent_Ak_high::Float64 # ‖R_{L_{K_high}}‖ (hence ‖R_{A_{K_high}}‖) via reverse transfer
     transfer_alpha_high::Float64
     transfer_is_valid::Bool
     # Riesz projector
-    riesz_projector_error::Float64      # ‖P_{L_r} - P_{A_{K_high}}‖
+    riesz_projector_error::Float64      # ‖P_{L_r} - P_{L_{K_high}}‖
     riesz_contour_length::Float64       # |Γ| = 2πr
     # Metadata
     hardy_space_radius::Float64
@@ -1319,12 +1364,12 @@ function Base.show(io::IO, r::TwoStageCertificationResult)
     println(io, "  Certified: $(r.stage2_is_certified)")
     println(io, "")
     println(io, "Transfer bridge:")
-    println(io, "  ‖R_{A_{K_high}}‖ (reverse): $(r.transfer_resolvent_Ak_high)")
+    println(io, "  ‖R_{L_{K_high}}‖ (reverse): $(r.transfer_resolvent_Ak_high)")
     println(io, "  α_high: $(r.transfer_alpha_high)")
     println(io, "  Valid: $(r.transfer_is_valid)")
     println(io, "")
     println(io, "Riesz projector:")
-    println(io, "  ‖P_{L_r} - P_{A_{K_high}}‖: $(r.riesz_projector_error)")
+    println(io, "  ‖P_{L_r} - P_{L_{K_high}}‖: $(r.riesz_projector_error)")
     println(io, "  Contour length: $(r.riesz_contour_length)")
     println(io, "")
     println(io, "Hardy space: H²(D_{$(r.hardy_space_radius)})")
@@ -1332,15 +1377,19 @@ function Base.show(io::IO, r::TwoStageCertificationResult)
 end
 
 """
-    reverse_transfer_resolvent_bound(M_inf::Float64, eps_K_high::Float64)
+    reverse_transfer_resolvent_bound(M_inf::Real, eps_K_high::Real)
 
-Reverse perturbation: given ‖R_{L_r}(z)‖ ≤ M_inf (from Stage 1), bound
-‖R_{A_{K_high}}(z)‖ at a higher truncation level.
+Reverse perturbation: given ‖R_{L_r}(z)‖ ≤ M_inf (from Stage 1), bound the resolvent of the
+one-sided truncation L_K = Π_K L at a higher level K = K_high.
 
-Since L_r = A_{K_high} + (L_r - A_{K_high}) and ‖L_r - A_{K_high}‖ ≤ ε_{K_high},
-the standard Neumann perturbation gives:
+Since L_K = L_r − (L_r − L_K) and ‖L_r − L_K‖ ≤ ε_K (thm:one-sided-approxs), the Neumann
+series gives
 
-    ‖R_{A_{K_high}}(z)‖ ≤ M_inf / (1 - M_inf · ε_{K_high})
+    ‖R_{L_K}(z)‖ ≤ M_inf / (1 - M_inf · ε_K),
+
+and ‖R_{A_K}(z)‖ ≤ ‖R_{L_K}(z)‖ because R_{A_K}(z) is the compression of R_{L_K}(z) to
+Ran Π_K (block upper triangular form of lem:one-sided-resolvent). The returned bound is
+therefore the one [`projector_approximation_error_rigorous`](@ref) needs, with no N(z) factor.
 
 All arithmetic uses directed rounding for rigorous bounds.
 
@@ -1371,24 +1420,30 @@ function reverse_transfer_resolvent_bound(M_inf::Real, eps_K_high::Real)
 end
 
 """
-    projector_approximation_error_rigorous(contour_length::Float64,
-        resolvent_Ak_high::Float64, eps_K_high::Float64)
+    projector_approximation_error_rigorous(contour_length::Real,
+        resolvent_LK_high::Real, eps_K_high::Real)
 
-Rigorous Riesz projector error bound with directed rounding.
+Rigorous Riesz projector error bound with directed rounding, for the one-sided truncation
+L_K = Π_K L at K = K_high:
 
 ```math
-\\|P_{L_r}(\\Gamma) - P_{A_{K_{high}}}(\\Gamma)\\|
+\\|P_{L_r}(\\Gamma) - P_{L_K}(\\Gamma)\\|
 \\leq \\frac{|\\Gamma|}{2\\pi} \\cdot
-\\frac{\\|R_{A_{K_{high}}}\\|^2 \\cdot \\varepsilon_{K_{high}}}{1 - \\varepsilon_{K_{high}} \\cdot \\|R_{A_{K_{high}}}\\|}
+\\frac{\\|R_{L_K}\\|^2 \\cdot \\varepsilon_K}{1 - \\varepsilon_K \\cdot \\|R_{L_K}\\|}
 ```
+
+`resolvent_LK_high` must bound sup_Γ ‖R_{L_K}(z)‖: the output of
+[`reverse_transfer_resolvent_bound`](@ref), or [`one_sided_resolvent_bound`](@ref) of the matrix
+resolvent. Applied to a vector of Ran Π_K (such as the constant function 1), P_{L_K} agrees with
+the spectral projector of A_K.
 
 # Returns
 - `(error_bound, is_valid)` tuple
 """
 function projector_approximation_error_rigorous(contour_length::Real,
-        resolvent_Ak_high::Real, eps_K_high::Real)
+        resolvent_LK_high::Real, eps_K_high::Real)
     contour_length = Float64(contour_length, RoundUp)
-    resolvent_Ak_high = Float64(resolvent_Ak_high, RoundUp)
+    resolvent_Ak_high = Float64(resolvent_LK_high, RoundUp)
     eps_K_high = Float64(eps_K_high, RoundUp)
     alpha = setrounding(Float64, RoundUp) do
         eps_K_high * resolvent_Ak_high

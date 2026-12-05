@@ -73,7 +73,7 @@ export float64_ball_to_bigfloat_ball, bigfloat_ball_to_float64_ball
 include("InfiniteDimensionalLift.jl")
 using .InfiniteDimensionalLift
 export InfiniteDimCertificationResult
-export resolvent_bridge_condition, certified_resolvent_bound
+export resolvent_bridge_condition, certified_resolvent_bound, one_sided_resolvent_bound
 export eigenvalue_inclusion_radius, projector_approximation_error
 export newton_kantorovich_error
 export certify_eigenvalue_lift, verify_spectral_gap
