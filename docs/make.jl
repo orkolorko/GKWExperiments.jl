@@ -24,10 +24,13 @@ makedocs(;
     ),
     pages=[
         "Home" => "index.md",
-        "Discretization" => "discretization.md",
-        "Certification Pipeline" => "certification_pipeline.md",
-        "Certification Results" => "certification_results.md",
         "Explore online" => "explore.md",
+        "Data" => "data.md",
+        "Discretization" => "discretization.md",
+        "Certification pipeline" => "certification_pipeline.md",
+        "Early K = 64 results" => "certification_results.md",
+        "API reference" => "api.md",
+        "How to cite" => "citing.md",
     ],
 )
 

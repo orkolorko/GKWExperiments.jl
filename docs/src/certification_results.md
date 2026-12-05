@@ -1,4 +1,10 @@
-# Certified Spectral Data for the GKW Operator
+# Early K = 64 results
+
+!!! note
+    This page shows an early certification run at ``K = 64`` with 512-bit
+    precision. The results in the paper come from ``K = 1024`` with 2048-bit
+    precision; see [Data](data.md) and the Dataverse deposit
+    [doi:10.7910/DVN/HKM3Y2](https://doi.org/10.7910/DVN/HKM3Y2).
 
 This page contains rigorously certified spectral data for the classical
 Gauss-Kuzmin-Wirsing transfer operator (s=1).
