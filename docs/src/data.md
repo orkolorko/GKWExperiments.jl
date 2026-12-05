@@ -56,6 +56,37 @@ end
 In Python, `pandas.read_csv(path, sep="\t", comment="#", dtype=str)` keeps the
 full-precision strings, which `mpmath.mpf` can parse.
 
+## Working with the data in Julia
+
+The package can download the deposit and run the computations of the
+[Explore online](explore.md) page in BigFloat arithmetic:
+
+```julia
+using GKWExperiments
+
+dir = download_certified_data()          # into ~/.gkw-data, skips files already there
+d = load_spectral_data(dir)              # 2048-bit, K = 1024
+# d = load_spectral_data(:repo)          # offline, from data/ in this repository
+
+distribution_function(d, 1, 1//3)        # F_1(1/3)
+tail_bound(d, 1)                         # bound on the truncation error, < 1e-20
+digit_probability(d, 1, 1)               # P(a_2 = 1)
+gauss_kuzmin(1)                          # its limit, log2(4/3)
+c = power_series(d, 1; tol = big(10)^-50)   # F_1 in powers of (x - 1)
+eigenfunction(d, 2, 0.5)                 # v_2(1/2)
+partial_distribution(d, 5, 0.3, 6)       # F_5^(6)(0.3), first five modes removed
+```
+
+`download_certified_data(; all = true)` also fetches the Galerkin matrix and
+the Schur factors (several hundred MB). `scripts/explore_local.jl` reproduces
+the plots of the Explore page.
+
+These functions evaluate the spectral expansion with the certified midpoints.
+They do not propagate the enclosure radii; `tail_bound` is the paper's bound on
+the truncation remainder, and the radii are stored in the returned
+`SpectralData` (`lambda_radius`, `ell_radius`). Other initial densities need
+the dual functionals ``\ell_j((x-1)^k)``, which are not yet part of the deposit.
+
 ## Files in this repository
 
 The `data/` folder holds the same results in the form the paper's tables are

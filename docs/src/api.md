@@ -17,5 +17,6 @@ Modules = [
     GKWExperiments.Polynomials,
     GKWExperiments.EigenspaceCertification,
     GKWExperiments.InfiniteDimensionalLift,
+    GKWExperiments.GKWData,
 ]
 ```

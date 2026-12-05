@@ -11,4 +11,5 @@ using Test
     include("TestDeflationCertification.jl")
     include("TestNewtonKantorovichCertification.jl")
     include("TestTwoStageCertification.jl")
+    include("TestGKWData.jl")
 end
