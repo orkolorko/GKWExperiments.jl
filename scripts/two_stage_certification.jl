@@ -79,6 +79,7 @@ C2_float = _arb_to_float64_upper(C2_arb)
 @info "Computing ε_{K_low} for K=$K_LOW..."
 eps_K_low_arb = compute_Δ(K_LOW; N=N_SPLITTING)
 eps_K_low = _arb_to_float64_upper(eps_K_low_arb)
+beta_K_low = _arb_to_float64_upper(compute_beta_K(K_LOW; N=N_SPLITTING))   # ‖Π_K L(I − Π_K)‖ ≤ β_K
 @info "  ε_{$K_LOW} ≤ $eps_K_low"
 
 @info "Computing ε_{K_high} for K=$K_HIGH..."
@@ -164,9 +165,9 @@ for i in 1:eigenvalues_to_process
     resolvent_Ak = cert_data.resolvent_original
 
     # Stage 1 on the one-sided truncation L_K = Π_K L (lem:one-sided-resolvent):
-    # N(z) from ‖R_{A_{K_low}}‖, ‖B‖ ≤ C₂, |z| ≥ |λ_center| − circle_radius; α₁ = ε_{K_low} N(z)
+    # N(z) from ‖R_{A_{K_low}}‖, ‖B‖ ≤ β_{K_low}, |z| ≥ |λ_center| − circle_radius; α₁ = ε_{K_low} N(z)
     zmin = Float64(abs(big(λ_center)) - big(circle_radius), RoundDown)
-    resolvent_LK = one_sided_resolvent_bound(resolvent_Ak, C2_float, zmin)   # ‖B‖ ≤ ‖L‖_{H²(D_1)} ≤ C₂
+    resolvent_LK = one_sided_resolvent_bound(resolvent_Ak, beta_K_low, zmin)   # ‖B‖ ≤ β_{K_low}
     M_inf, is_certified = certified_resolvent_bound(resolvent_LK, eps_K_low)
     _, alpha1 = resolvent_bridge_condition(resolvent_LK, eps_K_low)
 

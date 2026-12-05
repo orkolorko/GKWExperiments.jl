@@ -10,4 +10,5 @@ using Test
     include("TestInfiniteDimensionalLift.jl")
     include("TestNewtonKantorovichCertification.jl")
     include("TestTwoStageCertification.jl")
+    include("TestGaussSpectrum.jl")
 end

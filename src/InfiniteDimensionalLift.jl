@@ -26,7 +26,7 @@ using ArbNumerics
 using BallArithmetic
 using CertifiedPseudospectra
 
-import ..Constants: compute_C2, compute_Δ, h2_whiten
+import ..Constants: compute_C2, compute_beta_K, compute_Δ, h2_whiten
 import ..Constants: _arb_to_float64_upper
 import ..EigenspaceCertification: GKWEigenCertificationResult, arb_to_ball_matrix
 import ..EigenspaceCertification: float64_ball_to_bigfloat_ball, bigfloat_ball_to_float64_ball
@@ -126,8 +126,8 @@ paper (Lemma lem:one-sided-resolvent). In the orthogonal splitting
 ```
 (Cauchy-Schwarz on the first row). `resolvent_A ≥ ‖R_A(z)‖`, `B_norm ≥ ‖B‖` and
 `0 < zmin ≤ |z|` are bounds valid on the whole contour; the right-hand side increases in the
-first two and decreases in `zmin`, and is evaluated rounding up. ``\\|B\\| \\le \\|L\\|_{H^2(D_1)}
-\\le C_2`` since restriction from ``H^2(D_{3/2})`` to ``H^2(D_1)`` has norm at most 1.
+first two and decreases in `zmin`, and is evaluated rounding up. For the GKW operator
+``\\|B\\| \\le \\beta_K`` ([`compute_beta_K`](@ref)), the default of the callers below.
 """
 function one_sided_resolvent_bound(resolvent_A::Real, B_norm::Real, zmin::Real)
     zmin > 0 || return Inf
@@ -220,17 +220,18 @@ Uses the resolvent bridge: if `ε_K · sup_{z∈Γ} N(z) < 1`, with `N(z)` the
 - `contour_center`, `contour_radius`: the circle; `|z| ≥ |center| − radius` on it enters the
   one-sided resolvent bound
 - `N`: Splitting parameter for C₂ computation
-- `B_norm`: upper bound on ‖Π_K L (I − Π_K)‖, by default C₂
+- `B_norm`: upper bound on ‖Π_K L (I − Π_K)‖, by default β_K ([`compute_beta_K`](@ref))
 
 # Returns
 - `(is_gap::Bool, gap_margin::Float64)` where gap_margin = 1 - α
 """
 function verify_spectral_gap(certification_result, contour_center::Number,
                               contour_radius::Real; N::Int=1000,
-                              B_norm::Real=_arb_to_float64_upper(compute_C2(N)))
+                              B_norm::Union{Nothing,Real}=nothing)
     resolvent_Ak = certification_result.resolvent_original
     K = size(certification_result.schur.T, 1) - 1
     ε_K = _arb_to_float64_upper(compute_Δ(K; N=N))
+    B_norm === nothing && (B_norm = _arb_to_float64_upper(compute_beta_K(K; N=N)))
     zmin = _down(() -> abs(_bf(real(contour_center)) + im * _bf(imag(contour_center))) - _bf(contour_radius))
     resolvent_LK = one_sided_resolvent_bound(resolvent_Ak, B_norm, zmin)
     is_valid, α = resolvent_bridge_condition(resolvent_LK, ε_K)
@@ -379,7 +380,7 @@ inf_result = certify_eigenvalue_lift(finite_result, cert_data, 1)
 function certify_eigenvalue_lift(finite_dim_result::GKWEigenCertificationResult,
                                   certification_data, cluster_idx::Int;
                                   r::Real=1.0, N::Int=1000,
-                                  B_norm::Real=_arb_to_float64_upper(compute_C2(N)))
+                                  B_norm::Union{Nothing,Real}=nothing)
     # Extract dimensions
     K = finite_dim_result.discretization_size - 1
 
@@ -402,6 +403,7 @@ function certify_eigenvalue_lift(finite_dim_result::GKWEigenCertificationResult,
     resolvent_Ak = certification_data.resolvent_original
     circle_radius = certification_data.circle.radius
     circle_center = certification_data.circle.center
+    B_norm === nothing && (B_norm = _arb_to_float64_upper(compute_beta_K(K; N=N)))
     zmin = _down(() -> abs(_bf(real(circle_center)) + im * _bf(imag(circle_center))) - _bf(circle_radius))
     resolvent_LK = one_sided_resolvent_bound(resolvent_Ak, B_norm, zmin)
 
@@ -478,7 +480,7 @@ Runs the resolvent certification and returns the infinite-dimensional bound.
 """
 function certify_eigenvalue_simple(A::BallMatrix, λ_approx::ComplexF64, circle_radius::Real;
                                     K::Int, r::Real=1.0, N::Int=1000, samples::Int=128,
-                                    B_norm::Real=_arb_to_float64_upper(compute_C2(N)))
+                                    B_norm::Real=_arb_to_float64_upper(compute_beta_K(K; N=N)))
     # Run resolvent certification
     circle = CertificationCircle(λ_approx, circle_radius; samples=samples)
     cert_data = run_certification(A, circle)
@@ -710,7 +712,7 @@ function certify_eigenvalue_ordschur_direct(A_f64::BallMatrix, lambda_tgt::Numbe
                                             circle_radius::Real=0.0,
                                             circle_samples::Int=256,
                                             schur_data_bf=nothing,
-                                            B_norm::Real=_arb_to_float64_upper(compute_C2(N)))
+                                            B_norm::Real=_arb_to_float64_upper(compute_beta_K(K; N=N)))
     t0 = time()
     λ_tgt = ComplexF64(lambda_tgt)
 
@@ -922,7 +924,7 @@ function certify_eigenvalue_schur_direct(A_f64::BallMatrix, schur_position::Int;
                                           circle_radius::Real=0.0,
                                           circle_samples::Int=256,
                                           schur_data_bf=nothing,
-                                          B_norm::Real=_arb_to_float64_upper(compute_C2(N)))
+                                          B_norm::Real=_arb_to_float64_upper(compute_beta_K(K; N=N)))
     t0 = time()
 
     # Step 1: BigFloat Schur decomposition
@@ -1157,7 +1159,7 @@ function certify_eigenvalue_schur_center_svd(A_f64::BallMatrix, schur_position::
                                               K::Int, r::Real=1.0, N::Int=5000,
                                               circle_radius::Real=0.0,
                                               schur_data_bf=nothing,
-                                              B_norm::Real=_arb_to_float64_upper(compute_C2(N)))
+                                              B_norm::Real=_arb_to_float64_upper(compute_beta_K(K; N=N)))
     t0 = time()
 
     # Step 1: BigFloat Schur decomposition

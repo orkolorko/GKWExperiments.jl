@@ -6,7 +6,7 @@ The certification of the leading eigenvalues of the Gauss-Kuzmin-Wirsing operato
 stages that a driver calls in order:
 
 1. [`assemble_gkw_ball`](@ref): the matrix ``A_K`` of ``\\Pi_K L`` on ``\\operatorname{Ran}\\Pi_K``
-   as a BigFloat ball matrix (Hurwitz zeta values in Arb, `gkw_matrix_direct_fast`);
+   as a real BigFloat ball matrix (Hurwitz zeta values in Arb, `gkw_matrix_direct_fast`);
 2. [`refine_frame`](@ref): a frame ``Q``, built in Float64 by CertifiedPseudospectra's
    `two_sided_frame` and refined in BigFloat by block subspace iteration;
 3. [`far_block_bound`](@ref): ``\\bar g \\ge \\|G_{22}\\|`` and ``\\bar a \\ge \\|A_K\\|`` by one
@@ -45,7 +45,10 @@ their radii; the caller sets both precisions.
 """
 function assemble_gkw_ball(K::Integer)
     M = gkw_matrix_direct_fast(ArbComplex(1.0, 0.0); K = K, threaded = true)
-    return BallMatrix(BigFloat, M)
+    Mb = BallMatrix(BigFloat, M)
+    # at s = 1 the entries are real: a disc of centre c and radius r around a real number contains
+    # it in the interval Re c ± r, so the real parts with the same radii enclose the matrix
+    return BallMatrix(real.(mid(Mb)), rad(Mb))
 end
 
 """
