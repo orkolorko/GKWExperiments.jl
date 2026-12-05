@@ -33,7 +33,7 @@ using LinearAlgebra
 using BallArithmetic
 
 export load_schur_pair, schur_pair_defects, triangular_eigvec_balls, SpectralCoefficient,
-    spectral_coefficient, normalized_eigenpair
+    spectral_coefficient, normalized_eigenpair, ResidualProjector, residual_projector
 
 """
     load_schur_pair(qfile, tfile, n) -> (Q, T)
@@ -204,6 +204,102 @@ function normalized_eigenpair(sc::SpectralCoefficient)
     v0 = v[1]
     duals = [b / v0 for b in row]
     return ell1, v, duals
+end
+
+@doc raw"""
+    ResidualProjector
+
+What [`residual_projector`](@ref) proves for one simple eigenvalue ``\lambda`` of ``L`` inside a
+circle ``\Gamma = \{|z - \hat\lambda| = r\}`` with ``\sup_\Gamma\|(z - L)^{-1}\| \le M``:
+
+- `proj_err` ``\ge \|P - \hat x\hat w^*\|`` (operator norm on ``H^2(D_1)``), ``P = P_L(\Gamma)``;
+- `lambda_err` ``\ge |\lambda - \hat\lambda|``;
+- `rho_r` ``\ge \|(L - \hat\lambda)\hat x\|``, `rho_l` ``\ge \|\hat w^*(L - \hat\lambda)\|``, `nx`, `nw` the norms;
+- `x` ``= \hat x`` (coefficients ``0..K``), `w` the coefficients ``0..K`` of ``\hat w``, scaled so that
+  ``\hat w^*\hat x = 1``; ``\hat w`` also has a part ``w_2`` on ``\operatorname{Ran}(I - \Pi_K)``
+  (see the lemma), which enters only through `nw`.
+
+**Lemma** (Isaia Nisoli, 2026-12-05). Let ``\Gamma \subset \rho(L)`` hold exactly one eigenvalue of
+``L``, simple, ``\hat w^*\hat x = 1``, ``\rho_r = \|(L-\hat\lambda)\hat x\|``,
+``\rho_l = \|\hat w^*(L-\hat\lambda)\|``, ``\tau = |\hat w^*(L - \hat\lambda)\hat x|``. If
+``q := M\rho_r\|\hat w\| < 1``, then
+```math
+\|P - \hat x\hat w^*\| \le \frac{M\rho_r\|\hat w\| + M\rho_l\|\hat x\| + M^2\rho_r\rho_l
+   + M\rho_r\|\hat x\|\|\hat w\|^2}{1 - q},\qquad
+|\lambda - \hat\lambda| \le \frac{\tau + M\rho_r\rho_l}{1 - q}.
+```
+Proof. ``R(z)\hat x = \hat x/(z-\hat\lambda) + R(z)(L-\hat\lambda)\hat x/(z-\hat\lambda)`` integrated over
+``\Gamma`` gives ``P\hat x = \hat x + e_1``, ``\|e_1\| \le M\rho_r``; likewise
+``\hat w^*P = \hat w^* + e_2^*``, ``\|e_2\| \le M\rho_l``. As ``P`` has rank one,
+``P = (P\hat x)(\hat w^*P)/(\hat w^*P\hat x)`` with ``\hat w^*P\hat x = 1 + \hat w^*e_1``, so
+``P - \hat x\hat w^* = (e_1\hat w^* + \hat xe_2^* + e_1e_2^* - (\hat w^*e_1)\hat x\hat w^*)/(1 + \hat w^*e_1)``.
+For the eigenvalue, ``LP = \lambda P`` gives
+``(\lambda - \hat\lambda)\,\hat w^*P\hat x = \hat w^*(L - \hat\lambda)(\hat x + e_1)``, and
+``|\hat w^*(L-\hat\lambda)e_1| \le \rho_l M\rho_r``.
+
+**For the Gauss operator** (``H = H^2(D_1)``, ``V = \operatorname{Ran}\Pi_K``,
+``\Pi_K L = \begin{pmatrix}A & B\\ 0 & 0\end{pmatrix}``, ``\|(I-\Pi_K)L\| \le \varepsilon_K``,
+``\|B\| \le \beta_K``): ``\hat x \in V`` and ``\rho_r \le \|(A - \hat\lambda)\hat x\| + \varepsilon_K\|\hat x\|``;
+``\hat w = (w_1, w_2)`` with ``w_2^* = w_1^*B/\hat\lambda``, so ``\|w_2\| \le \|w_1\|\beta_K/|\hat\lambda|``,
+the ``B``-terms of ``\hat w^*(L - \hat\lambda)`` cancel, and
+``\rho_l \le \|w_1^*(A - \hat\lambda)\| + \|w_2\|\varepsilon_K``,
+``\tau \le |w_1^*(A - \hat\lambda)\hat x| + \|w_2\|\varepsilon_K\|\hat x\|``, ``\hat w^*\hat x = w_1^*\hat x``.
+"""
+struct ResidualProjector
+    lambda::Number
+    x::Vector
+    w::Vector
+    rho_r::BigFloat
+    rho_l::BigFloat
+    nx::BigFloat
+    nw::BigFloat
+    tau::BigFloat
+    proj_err::BigFloat
+    lambda_err::BigFloat
+    ok::Bool
+end
+
+"""
+    residual_projector(A::BallMatrix, x, w1, λ; eps_K, beta_K, M) -> ResidualProjector
+
+The bounds of [`ResidualProjector`](@ref) for approximate right and left eigenvectors `x`, `w1`
+(coefficients ``0..K``, any precision) of the ball matrix `A` = ``A_K`` at `λ`, with `M ≥ sup_Γ ‖(z − L)⁻¹‖`
+on a circle holding exactly one eigenvalue of ``L`` (both from the reduction). `w1` is rescaled so
+that ``w_1^*x = 1``, in ball arithmetic. Residuals are formed as ball products (``O(K^2)``).
+"""
+function residual_projector(A::BallMatrix, x::AbstractVector, w1::AbstractVector, λ::Number;
+        eps_K::Real, beta_K::Real, M::Real)
+    up(f) = setrounding(f, BigFloat, RoundUp)
+    E = complex(BigFloat)
+    xb = BallVector(Vector{E}(x))
+    Ab = eltype(mid(A)) <: Complex ? A : BallMatrix(complex.(mid(A)), rad(A))
+    λb = Ball(E(λ), zero(BigFloat))
+    # scale w1 so that w1* x = 1 (ball): w1 ← w1 / conj(w1* x)
+    w0 = BallVector(Vector{E}(w1))
+    s = sum(conj(w0[i]) * xb[i] for i in eachindex(x))
+    abs(mid(s)) > rad(s) || error("w1* x is not certified nonzero")
+    wb = BallVector([w0[i] / conj(s) for i in eachindex(x)])
+    Wh = BallMatrix(reshape(conj.(mid(wb)), 1, :), reshape(rad(wb), 1, :))   # w1* as a row
+    nrm(v) = up(() -> sqrt(sum(abs(mid(b))^2 for b in v) ) + sqrt(sum(rad(b)^2 for b in v)))
+    rx = Ab * xb - λb * xb                       # (A − λ) x
+    rw = Wh * Ab - λb * Wh                       # w1* (A − λ)
+    nx = nrm(xb)
+    nw1 = nrm(wb)
+    nw2 = up(() -> nw1 * big(beta_K) / abs(E(λ)))   # ‖w₂‖ ≤ ‖w₁‖ β_K / |λ|
+    nw = up(() -> sqrt(nw1^2 + nw2^2))
+    ε = big(eps_K)
+    ρr = up(() -> nrm(rx) + ε * nx)
+    ρl = up(() -> nrm(vec(rw)) + nw2 * ε)
+    t = sum(rw[1, i] * xb[i] for i in eachindex(x))   # w1*(A − λ)x
+    τ = up(() -> abs(mid(t)) + rad(t) + nw2 * ε * nx)
+    Mb = big(M)
+    q = up(() -> Mb * ρr * nw)
+    ok = q < 1
+    den = setrounding(() -> 1 - q, BigFloat, RoundDown)
+    perr = ok ? up(() -> (Mb * ρr * nw + Mb * ρl * nx + Mb^2 * ρr * ρl + Mb * ρr * nx * nw^2) / den) :
+           BigFloat(Inf)
+    lerr = ok ? up(() -> (τ + Mb * ρr * ρl) / den) : BigFloat(Inf)
+    return ResidualProjector(λ, collect(xb), collect(wb), ρr, ρl, nx, nw, τ, perr, lerr, ok)
 end
 
 end # module

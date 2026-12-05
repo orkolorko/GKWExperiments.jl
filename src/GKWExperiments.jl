@@ -91,7 +91,7 @@ export assemble_gkw_ball, refine_frame, far_block_bound, GKWDiscCertificate, cer
 include("SpectralCoefficients.jl")
 using .SpectralCoefficients
 export load_schur_pair, schur_pair_defects, triangular_eigvec_balls, SpectralCoefficient,
-    spectral_coefficient, normalized_eigenpair
+    spectral_coefficient, normalized_eigenpair, ResidualProjector, residual_projector
 
 # Newton-Kantorovich eigenpair certification (defect-based, single-space)
 include("NewtonKantorovichCertification.jl")

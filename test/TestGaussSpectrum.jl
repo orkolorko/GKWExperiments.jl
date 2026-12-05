@@ -60,5 +60,17 @@ using GenericLinearAlgebra
         @test abs(BallArithmetic.mid(ℓ1n) - ref) <= BallArithmetic.rad(ℓ1n) + 1e-25
         @test abs(BallArithmetic.mid(v[1]) - big"0.5705092065900893148312340912") <= BallArithmetic.rad(v[1]) + 1e-25
         @test abs(BallArithmetic.mid(duals[1]) - BallArithmetic.mid(ℓ1n)) <= BallArithmetic.rad(duals[1]) + BallArithmetic.rad(ℓ1n)
+
+        # the residual lemma with the same eigenvectors, x̂ = Q x_T, ŵ = Q conj(w_T), and the
+        # resolvent of L on the circle from the reduction
+        xT, wT = triangular_eigvec_balls(F.T, p)
+        x̂ = F.Z * BallArithmetic.mid.(xT)
+        ŵ = F.Z * conj.(BallArithmetic.mid.(wT))
+        rp = residual_projector(Ab, x̂, ŵ, F.T[p, p]; eps_K = eps_K, beta_K = βK, M = d2.resolvent_L)
+        @test rp.ok
+        e00 = rp.x[1] * conj(rp.w[1])                # e₀* x̂ŵ* e₀
+        @test abs(real(BallArithmetic.mid(e00)) - prod_ref) <= rp.proj_err + BallArithmetic.rad(e00) + 1e-25
+        @test abs(F.T[p, p] - λ2) <= rp.lambda_err + 1e-16
+        @test rp.lambda_err < 1e-7                 # first order in ε_48 ≈ 2.4e-8 (one-sided truncation)
     end
 end
