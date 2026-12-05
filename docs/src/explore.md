@@ -83,27 +83,39 @@ Write ``x = [0; a_1, a_2, \dots]``. Since ``a_{n+1}(x) = k`` exactly when
 
 ### Other initial densities
 
-Replace the uniform ``x`` by a random ``x`` with density ``f``. Then
-``L^n f = \sum_j \lambda_j^n \ell_j(f) v_j + \text{tail}``, and
-``\ell_j(f) = \sum_k \ell_j((x-1)^k) f_k`` uses the Taylor coefficients ``f_k`` of
-``f`` at ``x = 1``. This needs ``f`` analytic on the disc ``D_1``. Gaussian
-bumps and polynomials qualify. A ``C^\infty`` bump with compact support does
-not, so for it the page shows only a Monte Carlo estimate (sample ``x \sim f``,
-apply the Gauss map ``n`` times, count digits). The Monte Carlo estimate is
-available for every family as a cross-check.
+Replace the uniform ``x`` by a random ``x`` with density ``f``. If
+``f \in H^2(D_1)``, that is ``f(x) = \sum_k f_k (x-1)^k`` with
+``\sum_k |f_k|^2 < \infty`` (``D_1`` is the disc of radius 1 centred at 1), then
+``L^n f = \sum_j \lambda_j^n \ell_j(f) v_j + \text{tail}`` with
+``\ell_j(f) = \sum_k \ell_j((x-1)^k)\, f_k``.
+
+Of the densities offered, the Gaussian bump (an entire function), the
+polynomials ``x^a(1-x)^b`` with integer exponents, and the uniform density are
+in ``H^2(D_1)``, so for them the page shows the spectral values. Non-integer
+exponents are not offered: ``(1-x)^b`` has a branch point at the centre
+``x = 1``. A ``C^\infty`` bump with compact support is not analytic, so it is
+not in ``H^2(D_1)`` and the expansion above does not apply. For it the page
+shows only a Monte Carlo estimate: sample ``x \sim f``, apply the Gauss map
+``n`` times, count digits. The Monte Carlo estimate is available for every
+density as a cross-check.
+
+A narrow Gaussian is in ``H^2(D_1)`` but has a huge norm. Its Taylor
+coefficients at 1 grow before they decay, so the computation loses all
+accuracy in double precision. The page checks ``\ell_1(f) = \ell_1(\mathbf 1)\int_0^1 f``
+and hides the spectral values when the check fails.
 
 ```@raw html
 <div class="gkw-controls">
   <label>density <select id="gkw-dens-kind">
     <option value="gauss" selected>Gaussian bump exp(−(x−c)²/2s²)</option>
-    <option value="beta">polynomial x^a (1−x)^b</option>
-    <option value="compact">C^∞ bump with support [c−s, c+s]</option>
+    <option value="beta">polynomial x^a (1−x)^b, integers a, b</option>
+    <option value="compact">C^∞ bump with support [c−s, c+s] (Monte Carlo only)</option>
     <option value="uniform">uniform</option>
   </select></label>
   <span id="gkw-dens-cs"><label>c <input id="gkw-dens-c" type="number" step="0.05" min="0" max="1" value="0.3"></label>
   <label>s <input id="gkw-dens-s" type="number" step="0.01" min="0.01" value="0.25"></label></span>
-  <span id="gkw-dens-ab" style="display:none"><label>a <input id="gkw-dens-a" type="number" min="0" max="40" value="2"></label>
-  <label>b <input id="gkw-dens-b" type="number" min="0" max="40" value="5"></label></span>
+  <span id="gkw-dens-ab" style="display:none"><label>a <input id="gkw-dens-a" type="number" min="0" max="40" step="1" value="2"></label>
+  <label>b <input id="gkw-dens-b" type="number" min="0" max="40" step="1" value="5"></label></span>
 </div>
 <div class="gkw-controls">
   <label>n <input id="gkw-dens-n" type="number" min="0" max="1000" value="1"></label>

@@ -658,7 +658,7 @@
       } else if (dens.taylor) {
         info.push("The dual functionals ℓ_j((x−1)^k) are not exported yet (data/web/duals.tsv), so only the Monte Carlo estimate is shown.");
       } else {
-        info.push("A compactly supported bump is not analytic, so it has no expansion in H²(D₁): Monte Carlo only.");
+        info.push("A compactly supported bump is not analytic, so it is not in H²(D₁) and has no spectral expansion there: Monte Carlo only.");
       }
       const Lnf = function (x) {
         let s = 0;
