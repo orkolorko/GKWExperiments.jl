@@ -34,54 +34,94 @@
     end
 end
 
-@testset "GKWData (Dataverse file format, enclosures)" begin
-    # Write the repository data in the Dataverse layout, with stand-in radii
-    # for the projector and eigenvector errors, and check the loader and that
-    # the enclosures contain known exact values.
+@testset "GKWData (gkw-certified/2 schema, enclosures)" begin
+    # Write the repository data in the gkw-certified/2 layout, with stand-in
+    # radii of 1e-40, and check the loader and that the enclosures contain
+    # known exact values. The duals are e_1 only (ℓ_j(1) = u_j(1)), enough to
+    # exercise density = [1] against the default f = 1.
     dir = mktempdir()
     setprecision(BigFloat, 1024) do
         src = joinpath(pkgdir(GKWExperiments), "data")
         rows = [split(l, '\t') for l in eachline(joinpath(src, "spectral_coefficients_K1024_P2048.txt"))
                 if !startswith(l, '#') && !isempty(strip(l))]
-        open(joinpath(dir, "gkw_spectral_coefficients_K1024.tsv"), "w") do io
+        hdr = ["j", "lambda_mid", "lambda_rad", "circle_center", "circle_radius", "eps_K",
+               "resolvent_sup_LK", "alpha", "resolvent_sup_L", "proj_err_L_LK", "proj_rad_L",
+               "ell1_mid", "ell1_rad_finite", "P1_rad_L", "v_rad_finite", "v_rad_L", "ell1_sign_certified"]
+        open(joinpath(dir, "gkw_spectral_data.tsv"), "w") do io
+            println(io, "# schema: gkw-certified/2")
             println(io, "# test fixture")
-            println(io, "j\tlambda_j\tell_j_1\tell_radius\teigvec_radius\teval_encl\tproj_error\tM_inf\tcircle_radius\tsign_certified")
+            println(io, join(hdr, '\t'))
             for r in rows
-                println(io, join([r[1], r[2], r[3], r[4], "1e-40", r[6], "1e-40", "1.0", "1e-3", r[5]], '\t'))
+                println(io, join([r[1], r[2], r[6], r[2], "1e-3", "1e-180", "1.0", "0.5", "2.0",
+                                  "1e-40", "1e-40", r[3], "1e-40", "1e-40", "1e-40", "1e-40", "YES"], '\t'))
             end
         end
         vrows = [split(l, '\t') for l in eachline(joinpath(src, "eigenvectors_K512_P1024.txt"))
                  if !startswith(l, '#') && !isempty(strip(l))][2:end]
-        open(joinpath(dir, "gkw_eigenvectors_K1024.tsv"), "w") do io
-            println(io, "# test fixture")
-            println(io, "j\tk\tcoefficient")
+        open(joinpath(dir, "gkw_eigenvectors.tsv"), "w") do io
+            println(io, "# schema: gkw-certified/2")
+            println(io, "j\tk\tvalue")
             for j in 1:50, (k, r) in enumerate(vrows)
                 println(io, j, '\t', k - 1, '\t', r[j+1])
             end
         end
+        open(joinpath(dir, "gkw_duals.tsv"), "w") do io
+            println(io, "# schema: gkw-certified/2")
+            println(io, "j\tk\tvalue")
+            for (j, r) in enumerate(rows)
+                println(io, j, "\t0\t", r[3])
+            end
+        end
+        open(joinpath(dir, "gkw_tail.tsv"), "w") do io
+            println(io, "# schema: gkw-certified/2")
+            println(io, "key\tvalue")
+            println(io, "N\t50\nrho\t1.014211211094125e-21\nM_tail\t6.061705280481548e+41")
+            println(io, "Q1_norm\t6.138280910626505e-21\nQ_norm\t2.0")
+        end
     end
 
     d = load_spectral_data(dir; precision = 1024)
-    @test length(d.lambda) == 50 && size(d.V) == (513, 50)
-    @test length(d.proj_error) == 50 && length(d.circle_radius) == 50
+    @test is_certified_data(d)
+    @test length(d.lambda) == 50 && size(d.V) == (513, 50) && size(d.U) == (1, 50)
 
     setprecision(BigFloat, 1024) do
         F = distribution_function(d, 1, 1 // 2)
         @test (2 - 2 * log(big(2))) in F
         @test 0 < F.rad < 1e-18
-        F0 = distribution_function(d, 0, 1 // 3)
-        @test big(1) / 3 in F0                         # tail bound is large at n = 0
-        @test distribution_function(d, 5, 1).rad < 1e-30
-        @test big(1) in distribution_function(d, 5, 1)
-        c = power_series(d, 1; tol = big(10)^-25)
-        @test (big(pi)^2 / 6 - 1) in c.coefficients[2]
-        @test 0 < c.truncation < 1e-20
+        @test big(1) / 3 in distribution_function(d, 0, 1 // 3)   # tail bound is large at n = 0
+        F5 = distribution_function(d, 5, 1)
+        @test big(1) in F5 && F5.rad < 1e-30
+        ps = power_series(d, 1; tol = big(10)^-25)
+        @test (big(pi)^2 / 6 - 1) in ps.coefficients[2]
+        @test 0 < ps.truncation < 1e-20
         p = digit_probability(d, 1, 1)
         @test 0 < p.rad < 1e-18
         @test isinf(eigenfunction(d, 2, 0).rad)
         @test eigenfunction(d, 2, 1 // 2).rad < 1e-30
+        # density = [1] is f = 1 through the duals.
+        Fd = distribution_function(d, 1, 1 // 2; density = [1])
+        @test abs(Fd.mid - F.mid) < 1e-100
+        @test (2 - 2 * log(big(2))) in Fd
+        pc = projection_coefficients(d, [1])
+        @test pc.ell == d.ell
         println("GKWData: F_1(1/2) = ", F)
     end
+
+    # The first deposit's layout is read for midpoints only.
+    legacy = mktempdir()
+    setprecision(BigFloat, 512) do
+        cp(joinpath(dir, "gkw_eigenvectors.tsv"), joinpath(legacy, "gkw_eigenvectors_K1024.tsv"))
+        t = [split(l, '\t') for l in eachline(joinpath(dir, "gkw_spectral_data.tsv")) if !startswith(l, '#')][2:end]
+        open(joinpath(legacy, "gkw_spectral_coefficients_K1024.tsv"), "w") do io
+            println(io, "j\tlambda_j\tell_j_1\tell_radius")
+            for r in t
+                println(io, r[1], '\t', r[2], '\t', r[12], "\t1e-40")
+            end
+        end
+    end
+    dl = load_spectral_data(legacy; precision = 512)
+    @test !is_certified_data(dl)
+    @test isnan(distribution_function(dl, 1, 1 // 2).rad)
 
     # Parsing of a Dataverse file listing.
     json = """{"data":[{"label":"a.tsv","dataFile":{"id":11,"persistentId":"","filename":"a.tab","originalFileName":"a.tsv"}},

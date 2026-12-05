@@ -7,7 +7,9 @@ The certified spectral data behind the paper are deposited at
 > I. Nisoli, *Eigenvalue, eigenvectors, projection coefficients and data for the GKW map*,
 > Harvard Dataverse, [doi:10.7910/DVN/HKM3Y2](https://doi.org/10.7910/DVN/HKM3Y2).
 
-They come from the run at ``K = 1024`` (Galerkin matrix of size ``1025``) in
+The table below lists the files of the first version; from the second version
+on the files follow the [`gkw-certified/2` schema](data_schema.md). They come
+from the run at ``K = 1024`` (Galerkin matrix of size ``1025``) in
 2048-bit arithmetic (about 617 decimal digits). The files are written by
 `scripts/prepare_dataverse_K1024.jl` (and `scripts/prepare_dataverse_K512.jl`
 for the cross-check at ``K = 512``):
@@ -66,6 +68,7 @@ using GKWExperiments
 
 dir = download_certified_data()          # into ~/.gkw-data, skips files already there
 d = load_spectral_data(dir)              # 2048-bit, K = 1024
+is_certified_data(d)                     # true for the gkw-certified/2 files
 # d = load_spectral_data(:repo)          # offline, from data/ in this repository
 
 distribution_function(d, 1, 1//3)        # F_1(1/3), as mid ± rad
@@ -82,16 +85,20 @@ partial_distribution(d, 5, 0.3, 6)       # F_5^(6)(0.3), first five modes remove
 the Schur factors (several hundred MB). `scripts/explore_local.jl` reproduces
 the plots of the Explore page.
 
-Each function returns an `Enclosure`, printed as `mid ± rad`. With the
-Dataverse data the radius is rigorous. It accounts for the enclosures of
-``\lambda_j``, the Riesz projector errors ``\vartheta_j = \|P_j - P_{K,j}\|``,
-the finite-dimensional errors of ``\ell_j(\mathbf 1)`` and ``v_j``, the
-truncation remainder ``R_{50}(n)`` and the rounding errors of the BigFloat
-evaluation; the docstring of `deviation` gives the error budget. The files in
-`data/` do not contain the projector and eigenvector errors, so with
-`load_spectral_data(:repo)` the radius is `NaN` (midpoints only). Other initial
-densities need the dual functionals ``\ell_j((x-1)^k)``, which are not yet
-part of the deposit.
+Each function returns an `Enclosure`, printed as `mid ± rad`. The radius is
+rigorous for data in the [`gkw-certified/2` schema](data_schema.md). The
+second version of the deposit uses that schema. The radius accounts for the
+enclosures of ``\lambda_j``, the errors of the computed spectral projectors
+against those of ``L``, the remainder ``R_{50}(n)`` and the rounding errors of
+the BigFloat evaluation. The docstring of `deviation` gives the error budget.
+With the dual vectors, `distribution_function`, `digit_probability` and
+`deviation` also accept `density = f`, the coefficients of an initial density
+in ``(x-1)^k``.
+
+The first version of the deposit, and the files in `data/`, are **not
+certified**: their error columns come from an earlier form of the resolvent
+bridge. `GKWData` reads them for their midpoints only, and reports every radius
+as `NaN`.
 
 ## Files in this repository
 

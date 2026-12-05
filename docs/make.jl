@@ -26,6 +26,7 @@ makedocs(;
         "Home" => "index.md",
         "Explore online" => "explore.md",
         "Data" => "data.md",
+        "Data format" => "data_schema.md",
         "Discretization" => "discretization.md",
         "Certification pipeline" => "certification_pipeline.md",
         "Early K = 64 results" => "certification_results.md",
