@@ -14,3 +14,4 @@
 .gkw-code:empty { display: none; }
 .gkw-code { max-height: 12rem; overflow: auto; white-space: pre-wrap; word-break: break-all; }
 #gkw-calc-out table td:first-child { padding-right: 1.5rem; }
+.gkw-tex { overflow-x: auto; margin: 0.5rem 0; }

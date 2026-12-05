@@ -30,7 +30,7 @@ deviation ``F_n - \log_2(1+x)`` without cancellation.
 </div>
 ```
 
-## Evaluate ``F_n(x)``
+## Evaluate Fₙ(x)
 
 ```@raw html
 <div class="gkw-controls">
@@ -41,7 +41,7 @@ deviation ``F_n - \log_2(1+x)`` without cancellation.
 <div id="gkw-calc-out"></div>
 ```
 
-## Plot ``F_n``
+## Plot Fₙ
 
 The deviation from the Gauss measure decays like ``|\lambda_2|^n \approx 0.3037^n``.
 Scaling it by ``\lambda_2^n`` shows it converging to ``\ell_2(\mathbf 1)\int_0^x v_2``.
@@ -117,22 +117,39 @@ available for every family as a cross-check.
 <div id="gkw-dens-digits" class="gkw-plot"></div>
 ```
 
-## ``F_n`` as a polynomial
+## Fₙ as a power series in (x − 1)
 
-``F_n(x) = \sum_k c_k(n) (x-1)^k`` with ``c_k(n) = \sum_j \lambda_j^n \ell_j(\mathbf 1) w_{j,k}``,
+``F_n`` is analytic, and the page writes it as a truncated power series
+``F_n(x) \approx \sum_{k=0}^{d} c_k(n)\,(x-1)^k``, with
+
+```math
+c_k(n) = a_k + \sum_{j=2}^{50} \lambda_j^n\, \ell_j(\mathbf 1)\, w_{j,k},
+\qquad
+\log_2(1+x) = \sum_{k \ge 0} a_k (x-1)^k = 1 + \sum_{k\ge1} \frac{(-1)^{k+1}}{k\,2^k \ln 2}\,(x-1)^k ,
+```
+
 where ``w_{j,k}`` are the coefficients of ``\int_0^x v_j``, from
 ``\int_0^x (t-1)^k\,dt = \bigl((x-1)^{k+1} - (-1)^{k+1}\bigr)/(k+1)``.
-The coefficients decay like ``2^{-k}``, because ``\log_2(1+x)`` has its
-singularity at ``x=-1``.
+
+The number 50 counts eigenmodes, not the degree. Each ``\int_0^x v_j`` is
+itself a power series in ``(x-1)``, stored up to ``k = 256``. The coefficients
+decay like ``2^{-k}``, because the singularities sit at ``x = -1``. So on
+``[0,1]``, where ``|x-1| \le 1``, double precision needs about 50 terms.
+The page picks the smallest degree ``d`` for which the dropped terms add up to
+at most the chosen tolerance.
 
 ```@raw html
 <div class="gkw-controls">
   <label>n <input id="gkw-poly-n" type="number" min="0" max="1000" value="1"></label>
-  <label>degree <input id="gkw-poly-deg" type="number" min="1" max="256" value="40"></label>
+  <label>tolerance <select id="gkw-poly-tol">
+    <option value="1e-6">1e-6</option><option value="1e-10">1e-10</option><option value="1e-16" selected>1e-16</option>
+  </select></label>
+  <span class="gkw-note">degree <span id="gkw-poly-deg"></span></span>
   <button id="gkw-poly-copy-julia" type="button">Julia</button>
   <button id="gkw-poly-copy-python" type="button">Python</button>
   <button id="gkw-poly-copy-latex" type="button">LaTeX</button>
 </div>
+<div id="gkw-poly-tex" class="gkw-tex"></div>
 <pre id="gkw-poly-code" class="gkw-code"></pre>
 <div id="gkw-poly-plot" class="gkw-plot"></div>
 <details><summary>Coefficients</summary><div id="gkw-poly-out"></div></details>
