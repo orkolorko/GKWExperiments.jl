@@ -572,17 +572,82 @@
       for (let i = 0; i <= a && i + b < K; i++) g[i + b] = binom(a, i) * (b % 2 ? -1 : 1) / B;
       return { f: function (x) { return Math.pow(x, a) * Math.pow(1 - x, b) / B; }, taylor: g, name: "x^" + a + "(1−x)^" + b + " / B(" + (a + 1) + "," + (b + 1) + ")" };
     }
-    if (kind === "compact") {
+    if (kind === "compact" || kind === "indicator") {
       const c = p.c, s = p.s, lo = Math.max(0, c - s), hi = Math.min(1, c + s);
-      const raw = function (x) { const t = (x - c) / s; return Math.abs(t) < 1 ? Math.exp(-1 / (1 - t * t)) : 0; };
-      const Z = simpson(raw, lo, hi, 2000);
-      return { f: function (x) { return raw(x) / Z; }, taylor: null, name: "C^∞ bump on [" + lo.toFixed(3) + ", " + hi.toFixed(3) + "]" };
+      const base = kind === "compact"
+        ? function (x) { const t = (x - c) / s; return Math.abs(t) < 1 ? Math.exp(-1 / (1 - t * t)) : 0; }
+        : function (x) { return (x >= lo && x <= hi) ? 1 : 0; };
+      const bmax = kind === "compact" ? Math.exp(-1) : 1;
+      const label = (kind === "compact" ? "C^∞ bump" : "indicator") + " of [" + lo.toFixed(3) + ", " + hi.toFixed(3) + "]";
+      if (p.sigma > 0) return mollify(base, bmax, lo, hi, p.sigma, K, label);
+      const Z = simpson(base, lo, hi, 2000);
+      return { f: function (x) { return base(x) / Z; }, taylor: null, name: label, analytic: false,
+        sample: function () { let t; do { t = lo + (hi - lo) * Math.random(); } while (Math.random() * bmax > base(t)); return t; } };
     }
     const g = new Float64Array(K); g[0] = 1;
     return { f: function () { return 1; }, taylor: g, name: "Lebesgue (f = 1)" };
   }
 
+  // f = (b * φ_σ) restricted to [0,1] and normalised there, where φ_σ is the
+  // Gaussian of width σ.  f is entire, so it is in H²(D₁).  Its Taylor
+  // coefficients at 1 are ∫ b(t) g_k(t) dt with g_k those of φ_σ(· − t),
+  // computed by Simpson's rule in t.
+  function mollify(base, bmax, lo, hi, sigma, K, label) {
+    const M = 800, h = (hi - lo) / M, ts = [], ws = [];
+    for (let i = 0; i <= M; i++) {
+      const t = lo + i * h;
+      const w = base(t) * h / 3 * (i === 0 || i === M ? 1 : (i % 2 ? 4 : 2));
+      if (w !== 0) { ts.push(t); ws.push(w); }
+    }
+    const s2 = sigma * sigma;
+    const raw = function (x) {
+      let v = 0;
+      for (let i = 0; i < ts.length; i++) { const d = x - ts[i]; v += ws[i] * Math.exp(-d * d / (2 * s2)); }
+      return v;
+    };
+    const Z = simpson(raw, 0, 1, 1000);
+    const g = new Float64Array(K), gi = new Float64Array(K);
+    for (let i = 0; i < ts.length; i++) {
+      const d = 1 - ts[i];
+      gi[0] = Math.exp(-d * d / (2 * s2));
+      for (let k = 0; k + 1 < K; k++) gi[k + 1] = -(d * gi[k] + (k > 0 ? gi[k - 1] : 0)) / (s2 * (k + 1));
+      for (let k = 0; k < K; k++) g[k] += ws[i] * gi[k];
+    }
+    for (let k = 0; k < K; k++) g[k] /= Z;
+    return {
+      f: function (x) { return raw(x) / Z; }, taylor: g, analytic: true,
+      name: label + " convolved with a Gaussian of width σ = " + sigma,
+      sample: function () {
+        for (;;) {
+          let t; do { t = lo + (hi - lo) * Math.random(); } while (Math.random() * bmax > base(t));
+          const u = 1 - Math.random(), v = Math.random();
+          const x = t + sigma * Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+          if (x > 0 && x < 1) return x;
+        }
+      },
+    };
+  }
+
   function monteCarloDigits(dens, n, kmax, samples) {
+    if (dens.sample) {
+      const counts = new Float64Array(kmax + 2);
+      let got = 0;
+      while (got < samples) {
+        let x = dens.sample(), ok = true;
+        for (let i = 0; i < n; i++) {
+          if (x === 0) { ok = false; break; }
+          const u = 1 / x;
+          x = u - Math.floor(u);
+        }
+        if (!ok || x === 0) continue;
+        const a = Math.floor(1 / x);
+        counts[a <= kmax ? a : kmax + 1]++;
+        got++;
+      }
+      const p = [], e = [];
+      for (let k = 1; k <= kmax; k++) { const q = counts[k] / got; p.push(q); e.push(2 * Math.sqrt(q * (1 - q) / got)); }
+      return { p: p, err: e, samples: got };
+    }
     let fmax = 0;
     for (let i = 0; i <= 2000; i++) fmax = Math.max(fmax, dens.f(i / 2000));
     fmax *= 1.05;
@@ -624,9 +689,12 @@
     let mc = null, mcKey = "";
     const run = function (withMC) {
       const kind = $("gkw-dens-kind").value;
+      const moll = (kind === "compact" || kind === "indicator") && $("gkw-dens-moll").checked;
       const p = { c: Number($("gkw-dens-c").value), s: Number($("gkw-dens-s").value),
+                  sigma: moll ? Number($("gkw-dens-sigma").value) : 0,
                   a: clampInt($("gkw-dens-a").value, 0, 40, 2), b: clampInt($("gkw-dens-b").value, 0, 40, 2) };
       for (const id of ["gkw-dens-cs", "gkw-dens-ab"]) $(id).style.display = "none";
+      $("gkw-dens-mollctl").style.display = (kind === "compact" || kind === "indicator") ? "" : "none";
       $(kind === "beta" ? "gkw-dens-ab" : "gkw-dens-cs").style.display = (kind === "uniform") ? "none" : "";
       if (!(p.s > 0) || !(p.c >= 0 && p.c <= 1)) { $("gkw-dens-info").textContent = "Need 0 ≤ c ≤ 1 and s > 0."; return; }
       const n = clampInt($("gkw-dens-n").value, 0, 1000, 1);
@@ -650,7 +718,7 @@
         // ℓ_1(f) v_1 = (∫f) · invariant density, so ℓ_1(f) / ℓ_1(1) = ∫f = 1.
         info.push("Check: ℓ₁(f)/ℓ₁(1) − 1 = " + sci(ellf[0] / m.ell[0] - 1, 3) + " (should be 0). " +
           "Reconstruction error sup|Σ_{j≤" + Nd + "} ℓ_j(f) v_j − f| = " + sci(rec, 3) + " at n = 0; it shrinks roughly like |λ_" + (Nd + 1) + "|ⁿ. " +
-          "Largest Taylor coefficient at 1: " + sci(tmax, 3) + ".");
+          "Largest Taylor coefficient at 1: " + sci(tmax, 3) + ", so about " + Math.max(0, Math.round(Math.log10(tmax))) + " of the 16 digits are lost to cancellation.");
         if (!(Math.abs(ellf[0] / m.ell[0] - 1) < 1e-6) || tmax > 1e12) {
           info.push("The expansion is not reliable for this density in double precision (it is too narrow), so the spectral values are hidden: use Monte Carlo.");
           ellf = null;
@@ -658,7 +726,7 @@
       } else if (dens.taylor) {
         info.push("The dual functionals ℓ_j((x−1)^k) are not exported yet (data/web/duals.tsv), so only the Monte Carlo estimate is shown.");
       } else {
-        info.push("A compactly supported bump is not analytic, so it is not in H²(D₁) and has no spectral expansion there: Monte Carlo only.");
+        info.push("This density is not analytic, so it is not in H²(D₁) and has no spectral expansion there: Monte Carlo only. Convolve it with a Gaussian to get an entire function.");
       }
       const Lnf = function (x) {
         let s = 0;
@@ -697,7 +765,7 @@
       $("gkw-dens-info").textContent = dens.name + ". " + info.join(" ");
     };
     renderers.push(function () { run(false); });
-    bind(["gkw-dens-kind", "gkw-dens-c", "gkw-dens-s", "gkw-dens-a", "gkw-dens-b", "gkw-dens-n", "gkw-dens-kmax", "gkw-dens-log"], function () { run(false); });
+    bind(["gkw-dens-kind", "gkw-dens-c", "gkw-dens-s", "gkw-dens-a", "gkw-dens-b", "gkw-dens-n", "gkw-dens-kmax", "gkw-dens-log", "gkw-dens-moll", "gkw-dens-sigma"], function () { run(false); });
     $("gkw-dens-mc").addEventListener("click", function () { run(true); });
     run(false);
   }

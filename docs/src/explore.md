@@ -91,29 +91,37 @@ Replace the uniform ``x`` by a random ``x`` with density ``f``. If
 
 Of the densities offered, the Gaussian bump (an entire function), the
 polynomials ``x^a(1-x)^b`` with integer exponents, and the uniform density are
-in ``H^2(D_1)``, so for them the page shows the spectral values. Non-integer
-exponents are not offered: ``(1-x)^b`` has a branch point at the centre
-``x = 1``. A ``C^\infty`` bump with compact support is not analytic, so it is
-not in ``H^2(D_1)`` and the expansion above does not apply. For it the page
-shows only a Monte Carlo estimate: sample ``x \sim f``, apply the Gauss map
-``n`` times, count digits. The Monte Carlo estimate is available for every
-density as a cross-check.
+in ``H^2(D_1)``. Non-integer exponents are not offered, because ``(1-x)^b`` has
+a branch point at the centre ``x = 1``. A ``C^\infty`` bump with compact
+support, or the indicator of an interval, is not analytic, so it is not in
+``H^2(D_1)``. The page can convolve either one with a Gaussian of width
+``\sigma``, which gives an entire function. Without the convolution, it shows
+only a Monte Carlo estimate: sample ``x \sim f``, apply the Gauss map ``n``
+times, count digits. The Monte Carlo estimate is available for every density as
+a cross-check.
 
-A narrow Gaussian is in ``H^2(D_1)`` but has a huge norm. Its Taylor
-coefficients at 1 grow before they decay, so the computation loses all
-accuracy in double precision. The page checks ``\ell_1(f) = \ell_1(\mathbf 1)\int_0^1 f``
-and hides the spectral values when the check fails.
+**Precision.** A thin Gaussian is in ``H^2(D_1)`` but has a huge norm, about
+``e^{1/(2\sigma^2)}``. In double precision this costs roughly
+``0.22/\sigma^2`` digits: about 5 at ``\sigma = 0.2``, 22 at ``\sigma = 0.1``
+and 87 at ``\sigma = 0.05``. So below ``\sigma \approx 0.15`` only Monte Carlo
+is meaningful here. The page reports how many digits are lost, checks
+``\ell_1(f) = \ell_1(\mathbf 1)\int_0^1 f``, and hides the spectral values when
+that check fails. Thinner mollifiers need the functionals ``\ell_j`` in high
+precision.
 
 ```@raw html
 <div class="gkw-controls">
   <label>density <select id="gkw-dens-kind">
     <option value="gauss" selected>Gaussian bump exp(−(x−c)²/2s²)</option>
     <option value="beta">polynomial x^a (1−x)^b, integers a, b</option>
-    <option value="compact">C^∞ bump with support [c−s, c+s] (Monte Carlo only)</option>
+    <option value="compact">C^∞ bump with support [c−s, c+s]</option>
+    <option value="indicator">indicator of [c−s, c+s]</option>
     <option value="uniform">uniform</option>
   </select></label>
   <span id="gkw-dens-cs"><label>c <input id="gkw-dens-c" type="number" step="0.05" min="0" max="1" value="0.3"></label>
   <label>s <input id="gkw-dens-s" type="number" step="0.01" min="0.01" value="0.25"></label></span>
+  <span id="gkw-dens-mollctl" style="display:none"><label><input id="gkw-dens-moll" type="checkbox" checked> convolve with a Gaussian of width σ =</label>
+  <input id="gkw-dens-sigma" type="number" step="0.01" min="0.01" value="0.2"></span>
   <span id="gkw-dens-ab" style="display:none"><label>a <input id="gkw-dens-a" type="number" min="0" max="40" step="1" value="2"></label>
   <label>b <input id="gkw-dens-b" type="number" min="0" max="40" step="1" value="5"></label></span>
 </div>
