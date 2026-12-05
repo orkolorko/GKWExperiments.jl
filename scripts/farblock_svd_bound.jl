@@ -51,5 +51,17 @@ say(@sprintf("||Q*Q - I|| <= %.3e", Float64(orthdef)))
 say(@sprintf("gbar   >= ||G22|| : %.6e   (rigorous SVD, %.1f s)", Float64(gbar), tg))
 say(@sprintf("gamma1 >= ||G12|| : %.6e", Float64(γ1)))
 say(@sprintf("gamma2 >= ||G21|| : %.6e", Float64(γ2)))
+
+# The same far block without an n^3 BigFloat product: G22 = A - Q(Q*A) - (AQ)Q* + Q(Q*AQ)Q*
+# in BigFloat balls (n^2 m operations), converted outward to Float64 balls, then one rigorous
+# SVD in Float64. The entries of G22 are small but Float64 keeps their relative accuracy.
+t0 = time()
+QA = Qb' * Ab; AQ = Ab * Qb; G11 = QA * Qb
+G22b = Ab - Qb * QA - AQ * Qb' + Qb * G11 * Qb'
+tform = time() - t0
+t0 = time()
+gbar64 = svd_bound_L2_opnorm(GKWExperiments.bigfloat_ball_to_float64_ball(G22b))
+say(@sprintf("gbar64 >= ||G22|| : %.6e   (low-rank form %.1f s, Float64 rigorous SVD %.1f s)",
+             Float64(gbar64), tform, time() - t0))
 say(@sprintf("# wall clock %.1f s", time() - tstart))
 close(io)
