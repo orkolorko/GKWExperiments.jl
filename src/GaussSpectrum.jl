@@ -168,6 +168,11 @@ and ``Z P_{G_{11}} Z^* = Q P_H M^{-1} Q^*`` with ``M = Q^*Q``, ``H = M^{-1} Q^*A
 `compute_spectral_projector_schur` (ordered Schur form in BigFloat, Sylvester enclosure, and the
 error ``\|P_H - P_c\|`` from a resolvent bound on ``\Gamma_j``: ``\|(z - H)^{-1}\| \le \kappa(S)/\sigma_{11}``,
 ``\kappa(S) \le ((1+\alpha)/(1-\alpha))^{1/2}``).
+
+The bound is rigorous but, for a frame invariant on the right only, not small: `e` is
+``r M M_0 \max(\gamma_1, \gamma_2)`` and ``\gamma_1 = \|G_{12}\|`` is of order ``10^{-1}`` for the GKW
+matrix, because the left eigenvectors do not lie in the range of ``Q``. At ``K = 48`` the radius of
+``\ell_2(\mathbf 1)`` is about ``1.6``. Which route replaces it is open (2026-12-05).
 """
 struct GKWProjectorCertificate
     center::ComplexF64
