@@ -34,4 +34,5 @@ makedocs(;
 deploydocs(;
     repo="github.com/orkolorko/GKWExperiments.jl",
     devbranch="main",
+    push_preview=true,
 )
