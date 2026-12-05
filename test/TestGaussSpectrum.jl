@@ -46,5 +46,23 @@ using GenericLinearAlgebra
         # the enclosure holds but is wide: e = r M M0 max(γ1, γ2) with γ1 = ‖G12‖ not small for a
         # frame invariant on the right only (see the docstring of GKWProjectorCertificate)
         @test pj.e > 1e-3
+
+        # the same coefficient from one Schur pair of A_K (no reordering), with M_A from the
+        # reduction's disc and the bridge term at K
+        F = schur(Complex{BigFloat}.(BallArithmetic.mid(Ab)))
+        δ, ε = schur_pair_defects(Ab, F.Z, F.T)
+        p = argmin(abs.(diag(F.T) .- λ2))
+        θ, _ = GKWExperiments.projector_approximation_error_rigorous(2π * 0.05 * (1 + 4eps()),
+            d2.resolvent_LK, eps_K)
+        sc2 = spectral_coefficient(F.Z, F.T, p; δ = δ, ε = ε, M_A = d2.resolvent_AK, r = 0.05,
+            theta = θ)
+        # e₀*P₂e₀ = ℓ₂(1)·v₂(0) does not depend on how v₂ is normalised; the deposit
+        # (doi:10.7910/DVN/HKM3Y2, K = 1024) has ℓ₂(1) = 0.45120576837332503477832… with the
+        # unit eigenvector of v₂(0) = 0.5705092065900893148312340912…
+        ℓ = sc2.ell1
+        prod_ref = ref * big"0.5705092065900893148312340912"
+        @test abs(real(BallArithmetic.mid(ℓ)) - prod_ref) <= BallArithmetic.rad(ℓ) + 1e-25
+        @test BallArithmetic.rad(ℓ) < 1e-4          # the bridge term at K = 48 (ε_48 ≈ 2e-8)
+        @test BallArithmetic.mid(sc2.row[1]) == BallArithmetic.mid(sc2.col[1])
     end
 end
