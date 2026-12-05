@@ -82,6 +82,11 @@ export OrdschurDirectResult, certify_eigenvalue_ordschur_direct, certify_eigenva
 export TwoStageCertificationResult, reverse_transfer_resolvent_bound
 export projector_approximation_error_rigorous
 
+# The reverse Ritz route for the leading eigenvalues (CertifiedPseudospectra), in named stages
+include("GaussSpectrum.jl")
+using .GaussSpectrum
+export assemble_gkw_ball, refine_frame, far_block_bound, GKWDiscCertificate, certify_gkw_disc
+
 # Newton-Kantorovich eigenpair certification (defect-based, single-space)
 include("NewtonKantorovichCertification.jl")
 using .NewtonKantorovichCertification
