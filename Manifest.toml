@@ -209,8 +209,8 @@ version = "1.18.8+1"
 
 [[deps.CertifiedPseudospectra]]
 deps = ["BallArithmetic", "JLD2", "LinearAlgebra", "Random", "SparseArrays"]
-git-tree-sha1 = "f8bd13a42a5d1a151e888274b4871dd7541add5a"
-repo-rev = "21d153bb1ae1899c87331d61676f63f19c41161b"
+git-tree-sha1 = "045691a080ccef298e055b2d1ed36c9e5566fb59"
+repo-rev = "6b5bfd8f5729b5299aa70ec3a7b841dafeaed547"
 repo-url = "https://github.com/JuliaBallArithmetic/CertifiedPseudospectra.jl.git"
 uuid = "63762aec-5db2-4bf6-a1b0-d46a1c2dd8e0"
 version = "0.1.0"
