@@ -135,11 +135,21 @@
   const F = function (m, n, x) { return log2p1(x) + devF(m, n, x); };
   const density = function (m, n, x) { return 1 / (LN2 * (1 + x)) + partialDensity(m, n, x, 2); };
 
-  // Coefficients of F_n in powers of (x-1), from the data for every j.
+  // Coefficients of F_n in powers of (x-1).  The j = 1 term is log2(1+x), whose
+  // Taylor series at x = 1 is 1 + Σ_{k≥1} (-1)^{k+1} (x-1)^k / (k 2^k ln 2);
+  // the terms j ≥ 2 come from the data.  Each ∫v_j is a power series (stored to
+  // degree 256), so F_n is not a polynomial of degree 50: 50 is the number of modes.
+  function log2Series(K) {
+    const c = new Float64Array(K);
+    c[0] = 1;
+    let h = 1;
+    for (let k = 1; k < K; k++) { h /= 2; c[k] = (k % 2 ? 1 : -1) * h / (k * LN2); }
+    return c;
+  }
   function polyCoeffs(m, n) {
     const K = m.W[0].length;
-    const c = new Float64Array(K);
-    for (let j = 0; j < m.N; j++) {
+    const c = log2Series(K);
+    for (let j = 1; j < m.N; j++) {
       const a = pw(m.lambda[j], n) * m.ell[j];
       if (a === 0) continue;
       const w = m.W[j];
@@ -331,20 +341,62 @@
     bind(["gkw-digits-n", "gkw-digits-kmax", "gkw-digits-log", "gkw-digits-rel"], renderers[renderers.length - 1]);
   }
 
+  function texNum(v, d) {
+    const s = Math.abs(v).toExponential(d - 1).split("e");
+    const e = Number(s[1]);
+    return e === 0 ? s[0] : (e >= -3 && e <= 0 ? Math.abs(v).toPrecision(d) : s[0] + "\\cdot 10^{" + e + "}");
+  }
+  function texPoly(n, c, shown) {
+    const last = c.length - 1;
+    const parts = [];
+    const term = function (k, first) {
+      const v = c[k];
+      const mon = k === 0 ? "" : (k === 1 ? "(x-1)" : "(x-1)^{" + k + "}");
+      const sign = v < 0 ? "-" : (first ? "" : "+");
+      return sign + " " + texNum(v, 8) + mon;
+    };
+    for (let k = 0; k <= Math.min(shown - 1, last); k++) parts.push(term(k, k === 0));
+    if (last >= shown) {
+      if (last > shown) parts.push("+ \\cdots");
+      parts.push(term(last, false));
+    }
+    // Three terms per line.
+    const lines = [];
+    for (let i = 0; i < parts.length; i += 3) lines.push((i === 0 ? "F_{" + n + "}(x) &\\approx " : "&\\quad ") + parts.slice(i, i + 3).join(" "));
+    return "\\begin{aligned}" + lines.join(" \\\\ ") + "\\end{aligned}";
+  }
+  // Typeset with the KaTeX that Documenter loads through RequireJS; fall back to text.
+  function renderTeX(el, tex) {
+    if (!el) return;
+    el.textContent = tex;
+    if (typeof window.require === "function" && window.require.defined && window.requirejs) {
+      try {
+        window.require(["katex"], function (katex) { katex.render(tex, el, { displayMode: true, throwOnError: false }); }, function () {});
+      } catch (e) { /* keep text */ }
+    }
+  }
+
   function polyPanel(m) {
     if (!$("gkw-poly-out")) return;
     let last = null;
     const run = function () {
       const n = clampInt($("gkw-poly-n").value, 0, 1000, 1);
-      const deg = clampInt($("gkw-poly-deg").value, 1, m.W[0].length - 1, 30);
+      const tol = Number($("gkw-poly-tol").value) || 1e-16;
       const c = polyCoeffs(m, n);
+      // Smallest degree whose dropped terms add up to at most tol on [0,1] (|x-1| ≤ 1).
+      let deg = c.length - 1, acc = 0;
+      for (let k = c.length - 1; k >= 1; k--) {
+        if (acc + Math.abs(c[k]) > tol) break;
+        acc += Math.abs(c[k]);
+        deg = k - 1;
+      }
       const cc = Array.from(c.slice(0, deg + 1));
       last = { n: n, c: cc };
       // Truncation error of the displayed polynomial on [0,1] (|x-1| ≤ 1): Σ_{k>deg} |c_k|.
       let rest = 0;
       for (let k = deg + 1; k < c.length; k++) rest += Math.abs(c[k]);
-      let html = "<p>F<sub>" + n + "</sub>(x) ≈ Σ<sub>k=0</sub><sup>" + deg + "</sup> c<sub>k</sub> (x−1)<sup>k</sup>. " +
-        "Dropping the terms with k &gt; " + deg + " changes F<sub>" + n + "</sub> by at most <code>" + sci(rest, 3) + "</code> on [0, 1].</p>";
+      $("gkw-poly-deg").textContent = deg;
+      let html = "<p>Degree " + deg + ": the dropped terms change F<sub>" + n + "</sub> by at most <code>" + sci(rest, 3) + "</code> on [0, 1].</p>";
       html += "<table><thead><tr><th>k</th><th>c<sub>k</sub></th></tr></thead><tbody>";
       for (let k = 0; k <= deg; k++) html += "<tr><td>" + k + "</td><td><code>" + sci(cc[k], 17) + "</code></td></tr>";
       $("gkw-poly-out").innerHTML = html + "</tbody></table>";
@@ -355,6 +407,7 @@
           hovertemplate: "k = %{x}<br>|c_k| = %{y:.6e}<extra></extra>" }],
           { xaxis: { title: "k" }, yaxis: { title: "|c_k|", type: "log", exponentformat: "e" }, height: 320, showlegend: false });
       }
+      renderTeX($("gkw-poly-tex"), texPoly(n, cc, 6));
     };
     const fmtCopy = function (lang) {
       if (!last) return "";
@@ -378,7 +431,7 @@
       b.dataset.label = b.textContent;
     }
     renderers.push(run);
-    bind(["gkw-poly-n", "gkw-poly-deg"], run);
+    bind(["gkw-poly-n", "gkw-poly-tol"], run);
     run();
   }
 
