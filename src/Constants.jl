@@ -14,8 +14,7 @@ using BallArithmetic: Ball, BallMatrix, svd_bound_L2_opnorm
 import ..ArbZeta: hurwitz_zeta
 
 export compute_C2, compute_Δ, is_certified
-export h2_whiten, power_opnorms, lr_power_bounds_from_Ak
-export poly_bridge_constant_powers_from_coeffs, poly_perturbation_bound_powers_from_coeffs
+export h2_whiten
 export _arb_to_float64_upper, _arb_to_bigfloat_upper
 
 # ============================================================================
@@ -99,122 +98,6 @@ function h2_whiten(A::AbstractMatrix, r::Real)
     C = Diagonal(pow)
     Cinv = Diagonal(inv.(pow))
     return C * A * Cinv
-end
-
-# ============================================================================
-# Power Norm Bounds for Polynomial Perturbation Analysis (Section 9)
-# ============================================================================
-
-"""
-    power_opnorms(B::BallMatrix, L::Integer)
-
-Compute rigorous upper bounds on ``\\|B^ℓ\\|_2`` for ``ℓ = 0, 1, \\ldots, L``.
-
-Returns a vector `norms` where `norms[ℓ+1]` bounds ``\\|B^ℓ\\|_2``.
-The matrix `B` should already be whitened if H²(D_r) norms are needed.
-"""
-function power_opnorms(B::BallMatrix, L::Integer)
-    N = size(B, 1)
-    @assert size(B, 2) == N "Matrix must be square"
-    T = eltype(B.c)
-    RT = real(T)
-    norms = zeros(Ball{RT, RT}, L + 1)
-    norms[1] = Ball(one(RT))              # ‖B⁰‖ = 1
-    L == 0 && return norms
-    P = BallMatrix(Matrix{T}(I, N, N))    # B⁰
-    for ℓ in 1:L
-        P = P * B
-        norms[ℓ + 1] = svd_bound_L2_opnorm(P)
-    end
-    return norms
-end
-
-"""
-    lr_power_bounds_from_Ak(alpha::AbstractVector, ε::Real)
-
-Compute binomial bounds ``β_m ≤ \\|L_r^m\\|`` for ``m = 0, 1, \\ldots, L``
-using the telescoping identity:
-
-```math
-\\beta_m = \\sum_{t=0}^m \\binom{m}{t} \\varepsilon^t \\alpha_{m-t}
-```
-
-where `alpha[ℓ+1] = ‖A_k^ℓ‖_{(r)}` and `ε = ‖L_r - A_k‖_{(r)}`.
-"""
-function lr_power_bounds_from_Ak(alpha::AbstractVector, ε::Real)
-    T = promote_type(eltype(alpha), typeof(ε))
-    L = length(alpha) - 1
-    beta = zeros(T, L + 1)
-    beta[1] = one(T)                              # m=0
-    for m in 1:L
-        s = zero(T)
-        εm = one(T)
-        # accumulate Σ_{t=0}^m binom(m,t) ε^t α_{m-t}
-        for t in 0:m
-            s += binomial(m, t) * εm * T(alpha[m - t + 1])
-            εm *= T(ε)
-        end
-        beta[m + 1] = s
-    end
-    return beta
-end
-
-"""
-    poly_bridge_constant_powers_from_coeffs(c, Ak; r::Real, εr::Real)
-
-Compute the bridge constant ``\\mathcal{C}_r^{pow}`` for polynomial perturbation
-bounds from Section 9 of the reference:
-
-```math
-\\mathcal{C}_r^{pow} = \\sum_{j \\geq 1} |a_j| \\sum_{\\ell=0}^{j-1} \\alpha_\\ell \\beta_{j-1-\\ell}
-```
-
-where `c = [a₀, a₁, ..., aₐ]` are polynomial coefficients,
-`Ak` is the discretization matrix, `r` is the Hardy space radius,
-and `εr = ‖L_r - A_k‖_{(r)}` is the discretization error.
-
-Returns `(Cr, α, β, s)` where:
-- `Cr` is the bridge constant
-- `α[ℓ+1] = ‖A_k^ℓ‖_{(r)}`
-- `β[m+1]` bounds `‖L_r^m‖_{(r)}`
-- `s[k+1] = (α ⋆ β)_k` is the discrete convolution
-"""
-function poly_bridge_constant_powers_from_coeffs(c::AbstractVector, Ak::AbstractMatrix;
-        r::Real, εr::Real)
-    B = BallMatrix(h2_whiten(Ak, r))
-    d = length(c) - 1                   # degree
-    L = max(0, d - 1)
-    α = power_opnorms(B, L)             # α[ℓ+1] = ‖A_k^ℓ‖_{(r)}
-    β = lr_power_bounds_from_Ak(α, εr)
-    # discrete convolution s[k+1] = Σ_{ℓ=0}^k α[ℓ+1] β[k-ℓ+1], for k=0..L
-    s = zeros(promote_type(eltype(α), eltype(β)), L + 1)
-    for k in 0:L
-        t = zero(eltype(s))
-        for ℓ in 0:k
-            t += α[ℓ + 1] * β[k - ℓ + 1]
-        end
-        s[k + 1] = t
-    end
-    # sum over j≥1 (skip constant term c[1])
-    Cr = zero(eltype(s))
-    for j in 1:d
-        aj = abs(c[j + 1])           # coeff of x^j
-        aj == 0 && continue
-        Cr += aj * s[j]              # uses s_{j-1} (index j)
-    end
-    return (Cr, α, β, s)
-end
-
-"""
-    poly_perturbation_bound_powers_from_coeffs(c, Ak; r::Real, εr::Real)
-
-Compute the polynomial perturbation bound ``\\varepsilon_r \\cdot \\mathcal{C}_r^{pow}``.
-
-Returns `(bound, Cr, α, β, s)` where `bound = |εr| * Cr`.
-"""
-function poly_perturbation_bound_powers_from_coeffs(c, Ak; r::Real, εr::Real)
-    Cr, α, β, s = poly_bridge_constant_powers_from_coeffs(c, Ak; r = r, εr = εr)
-    return (abs(εr) * Cr, Cr, α, β, s)
 end
 
 # ============================================================================

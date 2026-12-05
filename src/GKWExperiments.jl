@@ -6,16 +6,17 @@ ArbNumerics.  The package re-exports helper routines for computing Hurwitz and
 Dirichlet zeta values as well as discretisations of the transfer operator that
 can be used in numerical experiments.
 
-The certification infrastructure is provided by BallArithmetic.jl, which this
-package re-exports for convenience.
+The ball arithmetic is BallArithmetic.jl; the certification of the resolvent on a circle
+(`CertifScripts`) is CertifiedPseudospectra.jl, whose drivers this package re-exports.
 """
 module GKWExperiments
 
 using ArbNumerics
 using BallArithmetic
+using CertifiedPseudospectra
 
-# Re-export BallArithmetic certification infrastructure
-using BallArithmetic.CertifScripts
+# Re-export the certification of the resolvent on a circle (CertifiedPseudospectra)
+using CertifiedPseudospectra.CertifScripts
 export CertifScripts
 export CertificationCircle, points_on, run_certification
 export compute_schur_and_error, bound_res_original
@@ -46,8 +47,7 @@ export dirichlet_zeta, hurwitz_zeta
 include("Constants.jl")
 using .Constants
 export compute_C2, compute_Δ, is_certified
-export h2_whiten, power_opnorms, lr_power_bounds_from_Ak
-export poly_bridge_constant_powers_from_coeffs, poly_perturbation_bound_powers_from_coeffs
+export h2_whiten
 export _arb_to_float64_upper, _arb_to_bigfloat_upper
 
 # Transfer operator matrix construction
@@ -60,7 +60,7 @@ export coeffs_from_boundary, build_Ls_matrix_arb, gkw_matrix_direct, gkw_matrix_
 include("Polynomials.jl")
 using .Polynomials
 export polyconv, polyval, polyval_derivative, poly_scale, polypow
-export deflation_polynomial, coeffs_about_c_from_about_0, coeffs_about_0_from_about_c
+export coeffs_about_c_from_about_0, coeffs_about_0_from_about_c
 
 # Eigenspace certification for GKW operator (uses BallArithmetic VBD)
 include("EigenspaceCertification.jl")
@@ -77,11 +77,8 @@ export resolvent_bridge_condition, certified_resolvent_bound
 export eigenvalue_inclusion_radius, projector_approximation_error
 export newton_kantorovich_error
 export certify_eigenvalue_lift, verify_spectral_gap
-export DeflationCertificationResult, certify_eigenvalue_deflation, backmap_inclusion_radius
-export certify_eigenvalue_deflation_bigfloat
 export OrdschurDirectResult, certify_eigenvalue_ordschur_direct, certify_eigenvalue_schur_direct,
        certify_eigenvalue_schur_center_svd
-export deflation_truncation_error
 export TwoStageCertificationResult, reverse_transfer_resolvent_bound
 export projector_approximation_error_rigorous
 
@@ -91,15 +88,15 @@ using .NewtonKantorovichCertification
 export NKCertificationResult, certify_eigenpair_nk
 export assemble_eigenpair_jacobian, compute_nk_radius
 
-# Re-export BallArithmetic parametric/ogita certification
-using BallArithmetic.CertifScripts: run_certification_parametric, run_certification_ogita
-using BallArithmetic: config_v1, config_v2, config_v2p5, config_v3
+# Re-export the parametric and Ogita drivers of CertifiedPseudospectra
+using CertifiedPseudospectra.CertifScripts: run_certification_parametric, run_certification_ogita
+using CertifiedPseudospectra: config_v1, config_v2, config_v2p5, config_v3
 export run_certification_parametric, run_certification_ogita
 export config_v1, config_v2, config_v2p5, config_v3
 
-# Re-export BallArithmetic VBD types used in results
-export RigorousBlockSchurResult, MiyajimaVBDResult
-export rigorous_block_schur, miyajima_vbd
+# Re-export BallArithmetic block Schur types used in results
+export RigorousBlockSchurResult
+export rigorous_block_schur
 export collatz_upper_bound_L2_opnorm
 
 end

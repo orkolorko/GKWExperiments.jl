@@ -191,8 +191,7 @@ end
 """
     certify_gkw_eigenspaces(s::ArbComplex{P};
                             K::Int=64,
-                            num_clusters::Union{Int,Nothing}=nothing,
-                            hermitian::Bool=false) where {P}
+                            num_clusters::Union{Int,Nothing}=nothing) where {P}
 
 Certify eigenvalue clusters of the GKW transfer operator and compute rigorous
 projections of the constant function 1 onto each eigenspace.
@@ -207,7 +206,6 @@ Uses BallArithmetic.jl's rigorous block Schur decomposition (Miyajima VBD) to:
 - `K::Int=64`: Discretization size (matrix is (K+1) × (K+1))
 - `num_clusters::Union{Int,Nothing}=nothing`: If specified, only compute projections
   for the first `num_clusters` clusters (sorted by the VBD ordering)
-- `hermitian::Bool=false`: Whether to treat the matrix as Hermitian
 
 # Returns
 [`GKWEigenCertificationResult`](@ref) containing the block Schur decomposition,
@@ -228,14 +226,13 @@ println("Cluster intervals: ", result.block_schur.vbd_result.cluster_intervals)
 println("P₁(1) leading coeff = ", result.projection_coefficients[1])
 
 # Verification bounds
-println("Residual norm: ", result.block_schur.residual_norm)
-println("Orthogonality defect: ", result.block_schur.orthogonality_defect)
+println("Projected residual norm: ", result.block_schur.projected_residual_norm)
+println("Inverse defect: ", result.block_schur.inverse_defect_norm)
 ```
 """
 function certify_gkw_eigenspaces(s::ArbComplex{P};
                                   K::Int=64,
-                                  num_clusters::Union{Int,Nothing}=nothing,
-                                  hermitian::Bool=false) where {P}
+                                  num_clusters::Union{Int,Nothing}=nothing) where {P}
     @assert K >= 1 "K must be at least 1"
 
     # Step 1: Build GKW matrix with ArbNumerics precision
@@ -246,7 +243,7 @@ function certify_gkw_eigenspaces(s::ArbComplex{P};
     A = arb_to_ball_matrix(M_arb)
 
     # Step 3: Compute rigorous block Schur decomposition using VBD
-    block_schur = rigorous_block_schur(A; hermitian=hermitian)
+    block_schur = rigorous_block_schur(A)
 
     # Step 4: Determine how many clusters to process
     total_clusters = length(block_schur.clusters)
@@ -294,8 +291,8 @@ function Base.show(io::IO, result::GKWEigenCertificationResult)
     bs = result.block_schur
     println(io, "Block Schur decomposition:")
     println(io, "  Number of clusters: $(length(bs.clusters))")
-    println(io, "  Residual norm ‖A - QTQ'‖: $(bs.residual_norm)")
-    println(io, "  Orthogonality defect ‖Q'Q - I‖: $(bs.orthogonality_defect)")
+    println(io, "  Projected residual ‖Q⁻¹(AQ - QT)‖: $(bs.projected_residual_norm)")
+    println(io, "  Inverse defect ‖Q⁻¹Q - I‖: $(bs.inverse_defect_norm)")
     println(io, "")
 
     println(io, "Cluster information:")

@@ -47,29 +47,6 @@ end
     @test_throws ArgumentError polypow([1.0], -1)
 end
 
-@testset "deflation_polynomial" begin
-    # deflate single zero at z=2, target λ=1
-    # P(x) = 1 - x/2, P(1) = 1/2, α = 2
-    # p(x) = 2*(1 - x/2) = 2 - x
-    p = deflation_polynomial([2.0], 1.0)
-    @test polyval(p, 1.0) ≈ 1.0  # normalized so p(λ_tgt) = 1
-    @test polyval(p, 2.0) ≈ 0.0  # zeros at the deflated eigenvalue
-
-    # deflate two zeros
-    p2 = deflation_polynomial([2.0, 3.0], 1.0)
-    @test polyval(p2, 1.0) ≈ 1.0
-    @test abs(polyval(p2, 2.0)) < 1e-14
-    @test abs(polyval(p2, 3.0)) < 1e-14
-
-    # with power q=2
-    p3 = deflation_polynomial([2.0], 1.0; q=2)
-    @test polyval(p3, 1.0) ≈ 1.0
-    @test abs(polyval(p3, 2.0)) < 1e-14
-
-    # empty zeros list
-    p_empty = deflation_polynomial(Float64[], 1.0)
-    @test p_empty == [1.0]
-end
 
 @testset "coeffs_about_c_from_about_0" begin
     # p(z) = 1 + 2z + 3z² centered at c=1

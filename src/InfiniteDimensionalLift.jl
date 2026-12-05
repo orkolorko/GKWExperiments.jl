@@ -24,15 +24,16 @@ module InfiniteDimensionalLift
 using LinearAlgebra
 using ArbNumerics
 using BallArithmetic
+using CertifiedPseudospectra
 
 import ..Constants: compute_C2, compute_Δ, h2_whiten
-import ..Constants: poly_bridge_constant_powers_from_coeffs, _arb_to_float64_upper
+import ..Constants: _arb_to_float64_upper
 import ..EigenspaceCertification: GKWEigenCertificationResult, arb_to_ball_matrix
 import ..EigenspaceCertification: float64_ball_to_bigfloat_ball, bigfloat_ball_to_float64_ball
-import ..Polynomials: deflation_polynomial, polyval, polyval_derivative
+import ..Polynomials: polyval, polyval_derivative
 
 # Import CertifScripts for resolvent certification
-using BallArithmetic.CertifScripts: CertificationCircle, run_certification,
+using CertifiedPseudospectra.CertifScripts: CertificationCircle, run_certification,
     run_certification_parametric, run_certification_ogita,
     compute_schur_and_error
 
@@ -41,11 +42,8 @@ export resolvent_bridge_condition, certified_resolvent_bound
 export eigenvalue_inclusion_radius, projector_approximation_error
 export newton_kantorovich_error
 export certify_eigenvalue_lift, verify_spectral_gap
-export DeflationCertificationResult, certify_eigenvalue_deflation, backmap_inclusion_radius
-export certify_eigenvalue_deflation_bigfloat
 export OrdschurDirectResult, certify_eigenvalue_ordschur_direct, certify_eigenvalue_schur_direct,
        certify_eigenvalue_schur_center_svd
-export deflation_truncation_error
 export TwoStageCertificationResult, reverse_transfer_resolvent_bound
 export projector_approximation_error_rigorous
 
@@ -478,360 +476,6 @@ function certify_eigenvalue_simple(A::BallMatrix, λ_approx::ComplexF64, circle_
 end
 
 # ============================================================================
-# Polynomial Deflation Support
-# ============================================================================
-
-"""
-    deflation_truncation_error(poly_coeffs::AbstractVector, Ak_norm::Real,
-                                Lr_norm::Real, base_truncation_error::Real)
-
-Compute the truncation error for p(L_r) - p(A_k) from Section 9.
-
-```math
-\\|p(L_r) - p(A_k)\\|_{(r)} \\leq \\varepsilon_r \\cdot \\mathfrak{C}_r(p; A_k, L_r)
-```
-
-where the bridge constant is bounded by:
-```math
-\\mathfrak{C}_r \\leq \\sum_{j=1}^d |a_j| \\cdot j \\cdot C_2^{j-1}
-```
-
-# Arguments
-- `poly_coeffs`: Polynomial coefficients [a₀, a₁, ..., aₐ]
-- `Ak_norm`: ‖A_k‖_{(r)} (or use C₂ for crude bound)
-- `Lr_norm`: ‖L_r‖_{(r)} (or use C₂ for crude bound)
-- `base_truncation_error`: ε_r = ‖L_r - A_k‖_{(r)}
-
-# Returns
-- Truncation error ‖p(L_r) - p(A_k)‖_{(r)}
-"""
-function deflation_truncation_error(poly_coeffs::AbstractVector, Ak_norm::Real,
-                                     Lr_norm::Real, base_truncation_error::Real)
-    d = length(poly_coeffs) - 1  # degree
-    C = max(Float64(Ak_norm), Float64(Lr_norm))
-
-    # Crude bound: Σ_{j=1}^d |a_j| · j · C^{j-1}
-    bridge_const = 0.0
-    for j in 1:d
-        aj = abs(poly_coeffs[j + 1])
-        bridge_const += aj * j * C^(j - 1)
-    end
-
-    return Float64(base_truncation_error) * bridge_const
-end
-
-# ============================================================================
-# Deflation Certification Pipeline (Section 8)
-# ============================================================================
-
-"""
-    DeflationCertificationResult
-
-Result of certifying an eigenvalue via polynomial deflation.
-
-# Fields
-- `eigenvalue_center`, `eigenvalue_radius`, `eigenvalue_ball`: enclosure of the true eigenvalue
-- `deflation_polynomial_coeffs`: coefficients of the deflation polynomial p
-- `deflation_polynomial_degree`: degree of p
-- `deflation_power`: exponent q used in p(z) = (α∏(1-z/λ̂ᵢ))^q
-- `deflated_eigenvalues`: eigenvalues zeroed out by the polynomial
-- `image_circle_radius`: radius of the certification circle in p-space (around 1)
-- `image_certified_radius`: certified inclusion radius in p-space
-- `poly_perturbation_bound`: ‖p(L_r) - p(A_k)‖
-- `bridge_constant`: 𝒞_r^{pow} from the bridge constant computation
-- `resolvent_Mr`: resolvent bound ‖R_{p(A_k)}‖ on the image circle
-- `small_gain_factor`: α = eps_p · M_r (must be < 1)
-- `p_derivative_at_target`: |p'(λ_tgt)| used for back-mapping
-- `is_certified`: whether the certification succeeded
-- `truncation_error`: base ε_K = C₂(2/3)^{K+1}
-- `discretization_size`: K+1
-- `hardy_space_radius`: r for H²(D_r)
-- `certification_method`: :direct, :parametric, or :ogita
-- `timing`: elapsed seconds for the certification
-"""
-struct DeflationCertificationResult
-    eigenvalue_center::ComplexF64
-    eigenvalue_radius::Float64
-    eigenvalue_ball::Ball{Float64, ComplexF64}
-    deflation_polynomial_coeffs::Vector{Float64}
-    deflation_polynomial_degree::Int
-    deflation_power::Int
-    deflated_eigenvalues::Vector{ComplexF64}
-    image_circle_radius::Float64
-    image_certified_radius::Float64
-    poly_perturbation_bound::Float64
-    bridge_constant::Float64
-    resolvent_Mr::Float64
-    small_gain_factor::Float64
-    p_derivative_at_target::Float64
-    is_certified::Bool
-    truncation_error::Float64
-    discretization_size::Int
-    hardy_space_radius::Float64
-    certification_method::Symbol
-    timing::Float64
-end
-
-function Base.show(io::IO, r::DeflationCertificationResult)
-    println(io, "Deflation Certification Result")
-    println(io, "==============================")
-    println(io, "Eigenvalue: $(r.eigenvalue_center) ± $(r.eigenvalue_radius)")
-    println(io, "Certified: $(r.is_certified)")
-    println(io, "Method: $(r.certification_method)")
-    println(io, "")
-    println(io, "Deflation polynomial degree: $(r.deflation_polynomial_degree) (q=$(r.deflation_power))")
-    println(io, "Deflated eigenvalues: $(r.deflated_eigenvalues)")
-    println(io, "")
-    println(io, "Image circle radius: $(r.image_circle_radius)")
-    println(io, "Image certified radius: $(r.image_certified_radius)")
-    println(io, "Poly perturbation bound: $(r.poly_perturbation_bound)")
-    println(io, "Bridge constant: $(r.bridge_constant)")
-    println(io, "Resolvent M_r: $(r.resolvent_Mr)")
-    println(io, "Small-gain factor: $(r.small_gain_factor)")
-    println(io, "|p'(λ_tgt)|: $(r.p_derivative_at_target)")
-    println(io, "")
-    println(io, "Truncation error ε_K: $(r.truncation_error)")
-    println(io, "Matrix size: $(r.discretization_size)")
-    println(io, "Hardy space: H²(D_{$(r.hardy_space_radius)})")
-    println(io, "Timing: $(r.timing) s")
-end
-
-"""
-    backmap_inclusion_radius(r_p, p_coeffs, lambda_tgt; order=1)
-
-Back-map an inclusion radius from p-space to λ-space.
-
-Given a certified radius `r_p` in p-space (i.e., |p(λ) - 1| ≤ r_p),
-compute the radius in λ-space using:
-
-**First-order** (order=1):
-    |λ - λ_tgt| ≤ r_p / |p'(λ_tgt)|
-
-This is valid when p is injective on B(λ_tgt, δ₁). The injectivity
-condition can be verified using the second-order bound.
-
-**Second-order** (order=2): Rigorous bound using BallArithmetic.
-
-Evaluates p'' on the disk B(λ_tgt, δ₁) using Ball interval arithmetic
-to obtain a rigorous upper bound M₂ = sup_{z ∈ disk} |p''(z)|. Then
-solves the quadratic (M₂/2)δ² - |p'(λ_tgt)|δ + r_p = 0. The smaller
-root δ₂ is a rigorous inclusion radius by the inverse function theorem:
-on |λ - λ_tgt| = δ₂ we have |p(λ) - 1| ≥ |p'|δ₂ - M₂δ₂²/2 = r_p,
-so all solutions of |p(λ) - 1| ≤ r_p lie within the disk of radius δ₂.
-
-Note: δ₂ ≥ δ₁ because the curvature correction widens the bound. The
-first-order bound is tighter but requires an injectivity assumption;
-the second-order bound is rigorous without additional assumptions.
-
-# Arguments
-- `r_p`: certified radius in p-space
-- `p_coeffs`: polynomial coefficients [a₀, a₁, ..., aₐ]
-- `lambda_tgt`: target eigenvalue
-- `order`: 1 for first-order, 2 for rigorous second-order
-
-# Returns
-- `(radius, dp_abs)` where radius is the back-mapped inclusion radius
-  and dp_abs = |p'(λ_tgt)|
-"""
-function backmap_inclusion_radius(r_p::Real, p_coeffs::AbstractVector, lambda_tgt::Number;
-                                   order::Int=1)
-    _, dp = polyval_derivative(p_coeffs, lambda_tgt)
-    dp_abs = abs(dp)
-    dp_abs == 0 && return Inf, 0.0
-
-    if order == 1
-        return Float64(r_p / dp_abs), Float64(dp_abs)
-    elseif order == 2
-        # Rigorous second-order back-mapping using BallArithmetic.
-        #
-        # We bound |p''(z)| on the perturbation disk B(λ_tgt, δ₁) by evaluating
-        # the polynomial p'' on a Ball enclosure. This gives M₂ = sup |p''|.
-        # The inclusion radius δ₂ is the smaller root of:
-        #   (M₂/2) δ² - |p'(λ_tgt)| δ + r_p = 0
-
-        d = length(p_coeffs) - 1
-        if d < 2
-            # Linear or constant: p'' = 0, first-order is exact
-            return Float64(r_p / dp_abs), Float64(dp_abs)
-        end
-
-        # First-order estimate for the evaluation domain
-        delta_1 = Float64(r_p / dp_abs)
-
-        # Compute p'' coefficients: p''(x) = Σ_{k=2}^d k(k-1) a_k x^{k-2}
-        dpp_coeffs = [(k * (k - 1)) * p_coeffs[k + 1] for k in 2:d]
-
-        # Convert p'' coefficients to Balls (exact, zero radius)
-        ball_dpp_coeffs = [Ball(ComplexF64(c), 0.0) for c in dpp_coeffs]
-
-        # Create Ball enclosure of the perturbation disk B(λ_tgt, δ₁)
-        z_ball = Ball(ComplexF64(lambda_tgt), delta_1)
-
-        # Evaluate p'' on the Ball — result contains all p''(z) for z in the disk
-        dpp_ball = polyval(ball_dpp_coeffs, z_ball)
-
-        # Rigorous upper bound on |p''(z)| for z ∈ B(λ_tgt, δ₁)
-        M2 = abs(BallArithmetic.mid(dpp_ball)) + Float64(BallArithmetic.rad(dpp_ball))
-
-        if M2 == 0
-            # No curvature: first-order is exact
-            return Float64(r_p / dp_abs), Float64(dp_abs)
-        end
-
-        half_M2 = M2 / 2
-
-        # Solve: half_M2 · δ² - dp_abs · δ + r_p = 0
-        discriminant = dp_abs^2 - 4 * half_M2 * Float64(r_p)
-
-        if discriminant < 0
-            # Discriminant negative means r_p is too large for the quadratic
-            # argument: 2M₂ r_p > |p'|². Fall back to first-order.
-            return Float64(r_p / dp_abs), Float64(dp_abs)
-        end
-
-        # Smaller root = rigorous inclusion radius
-        delta_2 = (dp_abs - sqrt(discriminant)) / (2 * half_M2)
-
-        return Float64(delta_2), Float64(dp_abs)
-    else
-        throw(ArgumentError("order must be 1 or 2"))
-    end
-end
-
-"""
-    certify_eigenvalue_deflation(A::BallMatrix, lambda_tgt::Number,
-                                  certified_eigenvalues::AbstractVector;
-                                  K::Int, r::Real=1.0, N::Int=5000,
-                                  q::Int=1,
-                                  image_circle_radius::Real=0.5,
-                                  image_circle_samples::Int=128,
-                                  method::Symbol=:direct,
-                                  backmap_order::Int=1,
-                                  use_tight_bridge::Bool=true)
-
-Certify an eigenvalue via polynomial deflation.
-
-# Pipeline
-1. Build deflation polynomial `p` that zeros out `certified_eigenvalues` and
-   maps `lambda_tgt` to 1.
-2. Run resolvent certification on a circle around 1 in p-space, using
-   `run_certification(A, circle; polynomial=poly_coeffs)`.
-3. Compute polynomial perturbation bound `ε_p = ε_K · C_r^{pow}`.
-4. Check small-gain: `ε_p · M_r < 1`.
-5. Back-map via `backmap_inclusion_radius` to get eigenvalue enclosure.
-
-# Arguments
-- `A`: GKW discretization matrix as BallMatrix
-- `lambda_tgt`: target eigenvalue to certify
-- `certified_eigenvalues`: previously certified eigenvalue centers to deflate
-- `K`: discretization order (matrix is (K+1)×(K+1))
-- `r`: Hardy space radius
-- `N`: splitting parameter for C₂
-- `q`: power of the deflation polynomial
-- `image_circle_radius`: radius of circle around 1 in p-space
-- `image_circle_samples`: number of samples on image circle
-- `method`: `:direct`, `:parametric`, or `:ogita`
-- `backmap_order`: 1 or 2 for back-mapping precision
-- `use_tight_bridge`: if true, use `poly_bridge_constant_powers_from_coeffs`
-
-# Returns
-[`DeflationCertificationResult`](@ref)
-"""
-function certify_eigenvalue_deflation(A::BallMatrix, lambda_tgt::Number,
-                                       certified_eigenvalues::AbstractVector;
-                                       K::Int, r::Real=1.0, N::Int=5000,
-                                       q::Int=1,
-                                       image_circle_radius::Real=0.5,
-                                       image_circle_samples::Int=128,
-                                       method::Symbol=:direct,
-                                       backmap_order::Int=1,
-                                       use_tight_bridge::Bool=true)
-    t0 = time()
-
-    λ_tgt = ComplexF64(lambda_tgt)
-    cert_eigs = ComplexF64.(certified_eigenvalues)
-
-    # Step 1: Build deflation polynomial
-    poly_coeffs = deflation_polynomial(Float64.(real.(cert_eigs)), real(λ_tgt); q=q)
-    poly_degree = length(poly_coeffs) - 1
-
-    # Step 2: Run resolvent certification in p-space (circle around 1)
-    image_center = ComplexF64(1.0, 0.0)
-    circle = CertificationCircle(image_center, Float64(image_circle_radius);
-                                  samples=image_circle_samples)
-
-    cert_data = if method == :parametric
-        run_certification_parametric(A, circle; polynomial=poly_coeffs)
-    elseif method == :ogita
-        run_certification_ogita(A, circle; polynomial=poly_coeffs)
-    else
-        run_certification(A, circle; polynomial=poly_coeffs)
-    end
-
-    resolvent_Mr = cert_data.resolvent_original
-
-    # Step 3: Compute polynomial perturbation bound
-    ε_K = _arb_to_float64_upper(compute_Δ(K; N=N))
-
-    if use_tight_bridge
-        Ak_center = BallArithmetic.mid(A)
-        Cr, _, _, _ = poly_bridge_constant_powers_from_coeffs(
-            poly_coeffs, Ak_center; r=Float64(r), εr=ε_K)
-        # Use upper bound of the Ball to ensure rigorous bound
-        bridge_const = Float64(BallArithmetic.mid(Cr)) + Float64(BallArithmetic.rad(Cr))
-        eps_p = ε_K * bridge_const
-    else
-        Ak_norm_ball = svd_bound_L2_opnorm(
-            BallMatrix(h2_whiten(BallArithmetic.mid(A), Float64(r))))
-        Ak_norm = Float64(BallArithmetic.mid(Ak_norm_ball)) + Float64(BallArithmetic.rad(Ak_norm_ball))
-        Lr_norm = Ak_norm + ε_K
-        eps_p = deflation_truncation_error(poly_coeffs, Ak_norm, Lr_norm, ε_K)
-        bridge_const = eps_p / ε_K
-    end
-
-    # Step 4: Small-gain check
-    α = eps_p * resolvent_Mr
-    is_certified = α < 1.0
-
-    # Step 5: Back-map to λ-space
-    if is_certified
-        # Certified radius in p-space is the image_circle_radius
-        image_certified_radius = Float64(image_circle_radius)
-        λ_radius, dp_abs = backmap_inclusion_radius(
-            image_certified_radius, poly_coeffs, λ_tgt; order=backmap_order)
-    else
-        image_certified_radius = Inf
-        _, dp_abs = backmap_inclusion_radius(1.0, poly_coeffs, λ_tgt; order=1)
-        λ_radius = Inf
-    end
-
-    timing = time() - t0
-
-    return DeflationCertificationResult(
-        λ_tgt,
-        λ_radius,
-        Ball(λ_tgt, λ_radius),
-        Float64.(poly_coeffs),
-        poly_degree,
-        q,
-        cert_eigs,
-        Float64(image_circle_radius),
-        image_certified_radius,
-        eps_p,
-        bridge_const,
-        resolvent_Mr,
-        α,
-        Float64(dp_abs),
-        is_certified,
-        ε_K,
-        K + 1,
-        Float64(r),
-        method,
-        timing
-    )
-end
-
-# ============================================================================
 # BigFloat ordschur utilities
 # ============================================================================
 
@@ -899,10 +543,6 @@ function _bigfloat_ordschur_block(T, Q, select_indices::AbstractVector{<:Integer
     return T_ord, Q_ord, length(select_indices)
 end
 
-# ============================================================================
-# BigFloat Deflation Certification Pipeline
-# ============================================================================
-
 """
     _bigfloat_to_float64_upper(x::BigFloat) → Float64
 
@@ -928,269 +568,6 @@ function _ball_to_float64_upper(x)
     m = abs(BallArithmetic.mid(x))
     r = BallArithmetic.rad(x)
     return _bigfloat_to_float64_upper(BigFloat(m) + BigFloat(r))
-end
-
-"""
-    certify_eigenvalue_deflation_bigfloat(A_f64::BallMatrix, lambda_tgt::Number,
-                                           certified_indices::AbstractVector{<:Integer};
-                                           K::Int, r::Real=1.0, N::Int=5000,
-                                           q::Int=1,
-                                           image_circle_radius::Real=0.5,
-                                           image_circle_samples::Int=256,
-                                           backmap_order::Int=2,
-                                           use_tight_bridge::Bool=true,
-                                           use_ordschur::Bool=true,
-                                           ordschur_indices=nothing,
-                                           schur_data_bf=nothing)
-
-Certify an eigenvalue via polynomial deflation using BigFloat Schur decomposition.
-
-This function targets eigenvalues that are too small for direct resolvent
-certification (|λ| < 10⁻²⁰). It uses BigFloat precision for the Schur
-decomposition and deflation polynomial construction, then converts to Float64
-for fast SVD certification.
-
-# Pipeline
-1. Promote `A_f64` to BigFloat BallMatrix.
-2. Compute BigFloat Schur decomposition (or reuse `schur_data_bf`).
-3. Build deflation polynomial `p` in BigFloat using Schur diagonal eigenvalues
-   at `certified_indices`, normalized so `p(lambda_tgt) = 1`.
-4. Evaluate `p(T)` in BigFloat via Horner on the upper triangular Schur factor.
-5. Convert `p(T)` to Float64 BallMatrix (radii capture conversion error).
-6. Certify `σ_min(p(T) - zI) > 0` on the image circle around `z = 1`.
-7. Apply Schur bridge to get `M_r = ‖(zI - p(A_k))⁻¹‖`.
-8. Check small-gain: `ε_{p,r} · M_r < 1`.
-9. Back-map via `backmap_inclusion_radius` to get eigenvalue enclosure.
-
-# Arguments
-- `A_f64`: Float64 GKW discretization matrix as BallMatrix
-- `lambda_tgt`: target eigenvalue to certify
-- `certified_indices`: indices (in magnitude-sorted order) of already-certified
-  eigenvalues to deflate — their BigFloat values are taken from `diag(T)`
-- `K`: discretization order (matrix is (K+1)×(K+1))
-- `r`: Hardy space radius (default 1.0)
-- `N`: splitting parameter for C₂ computation
-- `q`: power of the deflation polynomial
-- `image_circle_radius`: radius of certification circle around 1 in p-space
-- `image_circle_samples`: number of samples on image circle
-- `backmap_order`: 1 (first-order) or 2 (rigorous second-order via p'')
-- `use_tight_bridge`: use `poly_bridge_constant_powers_from_coeffs` for tighter bound
-- `use_ordschur`: (default `true`) use ordered Schur decomposition to project away
-  certified eigenvalues, certifying only the smaller `p(T₂₂)` block. This avoids
-  ill-conditioning when the full `p(T)` has eigenvalues spanning many orders of magnitude.
-  The block triangular bound (Weyl's inequality) is:
-  `σ_min(zI-p(T)) ≥ min(σ_min(zI-p(T₁₁)), σ_min(zI-p(T₂₂))) - ‖B_off‖`.
-- `ordschur_indices`: (default `nothing` → same as `certified_indices`) indices of
-  eigenvalues to move to the top-left T₁₁ block via ordschur. To avoid ill-conditioning,
-  pass ALL eigenvalues with `|λ| > |λ_tgt|` so that T₂₂ only contains small eigenvalues.
-  The deflation polynomial zeros (from `certified_indices`) must be a subset.
-- `schur_data_bf`: pre-computed BigFloat Schur data (5-tuple from `compute_schur_and_error`);
-  if `nothing`, computed from `A_f64` promoted to BigFloat
-
-# Returns
-[`DeflationCertificationResult`](@ref)
-"""
-function certify_eigenvalue_deflation_bigfloat(A_f64::BallMatrix, lambda_tgt::Number,
-                                                certified_indices::AbstractVector{<:Integer};
-                                                K::Int, r::Real=1.0, N::Int=5000,
-                                                q::Int=1,
-                                                image_circle_radius::Real=0.5,
-                                                image_circle_samples::Int=256,
-                                                backmap_order::Int=2,
-                                                use_tight_bridge::Bool=true,
-                                                use_ordschur::Bool=true,
-                                                ordschur_indices::Union{Nothing, AbstractVector{<:Integer}}=nothing,
-                                                schur_data_bf=nothing)
-    t0 = time()
-    λ_tgt = ComplexF64(lambda_tgt)
-
-    # Step 1: Promote to BigFloat BallMatrix
-    A_bf = float64_ball_to_bigfloat_ball(A_f64)
-
-    # Step 2: BigFloat Schur decomposition (reuse if provided)
-    if schur_data_bf === nothing
-        schur_data_bf = compute_schur_and_error(A_bf)
-    end
-    S_bf, _, _, norm_Z_bf, norm_Z_inv_bf = schur_data_bf
-
-    # Step 3: Build polynomial p(z)
-    T_bf_diag = diag(S_bf.T)
-    sorted_idx = sortperm(abs.(T_bf_diag), rev=true)
-
-    if isempty(certified_indices)
-        # No deflation zeros → linear rescaling: p(z) = z / λ_tgt
-        # Maps target eigenvalue to 1, all others to λ_j / λ_tgt
-        bf_coeffs = [BigFloat(0), inv(BigFloat(real(λ_tgt)))]
-    else
-        # Deflation polynomial with zeros at certified eigenvalues
-        bf_zeros = BigFloat.(real.(T_bf_diag[sorted_idx[certified_indices]]))
-        bf_coeffs = deflation_polynomial(bf_zeros, BigFloat(real(λ_tgt)); q=q)
-    end
-    poly_degree = length(bf_coeffs) - 1
-
-    # Determine ordschur indices
-    ords_avail = ordschur_indices !== nothing ? ordschur_indices :
-                 (!isempty(certified_indices) ? certified_indices : Int[])
-
-    # Step 4–6: Evaluate p(T) and certify σ_min on image circle
-    if use_ordschur && !isempty(ords_avail)
-        # === ordschur path: project away certified eigenvalues ===
-        # Move certified eigenvalues to top-left block of Schur form.
-        # After ordschur: T_ord = [T₁₁ T₁₂; 0 T₂₂] with σ(T₁₁) = certified eigs.
-        # p(T_ord) = [p(T₁₁) B_off; 0 p(T₂₂)] with p(T₁₁) ≈ 0 (zeros match eigs).
-        # Weyl bound: σ_min(zI-p(T)) ≥ min(σ_min(zI-p(T₁₁)), σ_min(zI-p(T₂₂))) - ‖B_off‖.
-        schur_ords_indices = sorted_idx[ords_avail]
-        # Q_ord not needed: Givens rotations are unitary, so ‖Q_ord‖ = ‖Q‖.
-        # The Schur bridge uses original norm_Z, norm_Z_inv.
-        T_ord, _, k_block = _bigfloat_ordschur_block(
-            S_bf.T, S_bf.Z, schur_ords_indices)
-
-        # Evaluate p(T_ord) in BigFloat via Horner on full reordered T
-        bT_ord = BallMatrix(T_ord)
-        pT_ord_bf = BallArithmetic.CertifScripts._polynomial_matrix(bf_coeffs, bT_ord)
-
-        # Extract blocks
-        n_full = size(T_ord, 1)
-        pT22_center = BallArithmetic.mid(pT_ord_bf)[k_block+1:end, k_block+1:end]
-        pT22_radius = BallArithmetic.rad(pT_ord_bf)[k_block+1:end, k_block+1:end]
-        pT22_bf = BallMatrix(pT22_center, pT22_radius)
-
-        # ‖B_off‖ via Frobenius norm (upper bound on operator norm)
-        Boff_abs = abs.(BallArithmetic.mid(pT_ord_bf)[1:k_block, k_block+1:end]) .+
-                   BallArithmetic.rad(pT_ord_bf)[1:k_block, k_block+1:end]
-        Boff_norm = _bigfloat_to_float64_upper(sqrt(sum(Boff_abs .^ 2)))
-
-        # ‖p(T₁₁)‖ via Frobenius (should be ~0 since polynomial zeros = eigenvalues)
-        pT11_abs = abs.(BallArithmetic.mid(pT_ord_bf)[1:k_block, 1:k_block]) .+
-                   BallArithmetic.rad(pT_ord_bf)[1:k_block, 1:k_block]
-        pT11_norm = _bigfloat_to_float64_upper(sqrt(sum(pT11_abs .^ 2)))
-
-        @info "ordschur block structure" k_block m_block=n_full-k_block Boff_norm pT11_norm
-
-        # Convert p(T₂₂) to Float64 BallMatrix for svdbox certification
-        pT22_f64 = bigfloat_ball_to_float64_ball(pT22_bf)
-
-        # Certify σ_min on image circle using block triangular bound
-        max_resolvent_pT = 0.0
-        for s in 0:(image_circle_samples - 1)
-            θ = 2π * s / image_circle_samples
-            z = ComplexF64(1.0 + image_circle_radius * cos(θ),
-                           image_circle_radius * sin(θ))
-
-            # σ_min(zI - p(T₂₂)) via svdbox on smaller (n-k)×(n-k) matrix
-            sigma_vals = svdbox(pT22_f64 - z * I)
-            sigma_min_22 = max(Float64(BallArithmetic.mid(sigma_vals[end])) -
-                               Float64(BallArithmetic.rad(sigma_vals[end])), 0.0)
-
-            # σ_min(zI - p(T₁₁)) ≥ |z| - ‖p(T₁₁)‖  (Weyl)
-            sigma_min_11 = abs(z) - pT11_norm
-
-            # Block bound (Weyl): σ_min(full) ≥ min(σ_min_11, σ_min_22) - ‖B_off‖
-            sigma_min_full = min(sigma_min_11, sigma_min_22) - Boff_norm
-
-            if sigma_min_full <= 0
-                @warn "Block σ_min ≤ 0 at sample s=$s" sigma_min_11 sigma_min_22 Boff_norm
-                max_resolvent_pT = Inf
-                break
-            end
-
-            resolvent_z = setrounding(Float64, RoundUp) do
-                1.0 / sigma_min_full
-            end
-            max_resolvent_pT = max(max_resolvent_pT, resolvent_z)
-        end
-        method = :bigfloat_deflation_ordschur
-    else
-        # === Original path: full p(T) ===
-        bT_bf = BallMatrix(S_bf.T)
-        pT_bf = BallArithmetic.CertifScripts._polynomial_matrix(bf_coeffs, bT_bf)
-        pT_f64 = bigfloat_ball_to_float64_ball(pT_bf)
-
-        max_resolvent_pT = 0.0
-        for s in 0:(image_circle_samples - 1)
-            θ = 2π * s / image_circle_samples
-            z = ComplexF64(1.0 + image_circle_radius * cos(θ),
-                           image_circle_radius * sin(θ))
-
-            sigma_vals = svdbox(pT_f64 - z * I)
-            sigma_min_ball = sigma_vals[end]
-            sigma_lower = max(Float64(BallArithmetic.mid(sigma_min_ball)) -
-                              Float64(BallArithmetic.rad(sigma_min_ball)), 0.0)
-            if sigma_lower <= 0
-                @warn "σ_min ≤ 0 at sample s=$s (z=$z); certification will fail"
-                max_resolvent_pT = Inf
-                break
-            end
-
-            resolvent_z = setrounding(Float64, RoundUp) do
-                1.0 / sigma_lower
-            end
-            max_resolvent_pT = max(max_resolvent_pT, resolvent_z)
-        end
-        method = :bigfloat_deflation
-    end
-
-    # Step 7: Schur bridge — M_r from ‖(zI - p(A_k))⁻¹‖
-    # For BigFloat Schur: norm_Z ≈ 1, norm_Z_inv ≈ 1, so M_r ≈ max_resolvent_pT
-    norm_Z_f64 = _ball_to_float64_upper(norm_Z_bf)
-    norm_Z_inv_f64 = _ball_to_float64_upper(norm_Z_inv_bf)
-
-    resolvent_Mr = setrounding(Float64, RoundUp) do
-        norm_Z_f64 * max_resolvent_pT * norm_Z_inv_f64
-    end
-
-    # Step 8: Polynomial perturbation bound ε_{p,r} = ε_K · C_r^{pow}
-    ε_K = _arb_to_float64_upper(compute_Δ(K; N=N))
-    poly_coeffs_f64 = Float64.(bf_coeffs)
-
-    if use_tight_bridge
-        Ak_center = BallArithmetic.mid(A_f64)
-        Cr, _, _, _ = poly_bridge_constant_powers_from_coeffs(
-            poly_coeffs_f64, Ak_center; r=Float64(r), εr=ε_K)
-        bridge_const = Float64(BallArithmetic.mid(Cr)) + Float64(BallArithmetic.rad(Cr))
-        eps_p = setrounding(Float64, RoundUp) do
-            ε_K * bridge_const
-        end
-    else
-        Ak_norm_ball = svd_bound_L2_opnorm(
-            BallMatrix(h2_whiten(BallArithmetic.mid(A_f64), Float64(r))))
-        Ak_norm = Float64(BallArithmetic.mid(Ak_norm_ball)) +
-                  Float64(BallArithmetic.rad(Ak_norm_ball))
-        Lr_norm = Ak_norm + ε_K
-        eps_p = deflation_truncation_error(poly_coeffs_f64, Ak_norm, Lr_norm, ε_K)
-        bridge_const = eps_p / ε_K
-    end
-
-    # Step 9: Small-gain check
-    α = setrounding(Float64, RoundUp) do
-        eps_p * resolvent_Mr
-    end
-    is_certified = α < 1.0
-
-    # Step 10: Back-map to λ-space
-    if is_certified
-        image_certified_radius = Float64(image_circle_radius)
-        λ_radius, dp_abs = backmap_inclusion_radius(
-            image_certified_radius, poly_coeffs_f64, real(λ_tgt); order=backmap_order)
-    else
-        image_certified_radius = Inf
-        _, dp_abs = backmap_inclusion_radius(1.0, poly_coeffs_f64, real(λ_tgt); order=1)
-        λ_radius = Inf
-    end
-
-    timing = time() - t0
-    cert_eigs = isempty(certified_indices) ? ComplexF64[] :
-                ComplexF64.(BigFloat.(real.(T_bf_diag[sorted_idx[certified_indices]])))
-
-    return DeflationCertificationResult(
-        λ_tgt, λ_radius, Ball(λ_tgt, λ_radius),
-        poly_coeffs_f64, poly_degree, q,
-        cert_eigs,
-        Float64(image_circle_radius), image_certified_radius,
-        eps_p, bridge_const, resolvent_Mr, α, Float64(dp_abs),
-        is_certified, ε_K, K + 1, Float64(r),
-        method, timing
-    )
 end
 
 # ============================================================================
@@ -1369,7 +746,7 @@ function certify_eigenvalue_ordschur_direct(A_f64::BallMatrix, lambda_tgt::Numbe
 
     # Native BigFloat SVD via GenericLinearAlgebra, then Miyajima certification
     svdA = svd(zI_T11_center)  # dispatches to GenericLinearAlgebra for BigFloat
-    sv11_result = BallArithmetic._certify_svd(
+    sv11_result = BallArithmetic.certify_svd(
         zI_T11_ball, svdA, BallArithmetic.MiyajimaM1(); apply_vbd=true)
     sv11_center = sv11_result.singular_values
     σ11_center_ball = sv11_center[end]
@@ -1590,7 +967,7 @@ function certify_eigenvalue_schur_direct(A_f64::BallMatrix, schur_position::Int;
 
         # Native BigFloat SVD via GenericLinearAlgebra, then Miyajima M1 certification
         svdA = svd(zI_T11_center)
-        sv11_result = BallArithmetic._certify_svd(
+        sv11_result = BallArithmetic.certify_svd(
             zI_T11_ball, svdA, BallArithmetic.MiyajimaM1(); apply_vbd=true)
         sv11_center = sv11_result.singular_values
         σ11_center_ball = sv11_center[end]
@@ -1819,7 +1196,7 @@ function certify_eigenvalue_schur_center_svd(A_f64::BallMatrix, schur_position::
     T22_shift_ball = BallMatrix(T22_shift_mid, T22_rad)
 
     svdA = svd(T22_shift_mid)   # BigFloat SVD via GenericLinearAlgebra
-    sv22_result = BallArithmetic._certify_svd(
+    sv22_result = BallArithmetic.certify_svd(
         T22_shift_ball, svdA, BallArithmetic.MiyajimaM1(); apply_vbd=true)
     σ22_center_ball  = sv22_result.singular_values[end]
     σ22_center_lower_bf = BallArithmetic.mid(σ22_center_ball) - BallArithmetic.rad(σ22_center_ball)
