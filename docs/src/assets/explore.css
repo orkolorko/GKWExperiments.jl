@@ -1,0 +1,16 @@
+/* Styles for docs/src/explore.md */
+.gkw-controls { display: flex; flex-wrap: wrap; gap: 0.5rem 1.25rem; align-items: center; margin: 0.75rem 0; }
+.gkw-controls label { display: inline-flex; align-items: center; gap: 0.35rem; }
+.gkw-controls input[type="number"] { width: 6.5em; }
+.gkw-controls input, .gkw-controls select, .gkw-controls button {
+  font: inherit; padding: 0.15rem 0.4rem; border-radius: 4px;
+  border: 1px solid rgba(127, 127, 127, 0.5); background: transparent; color: inherit;
+}
+.gkw-controls select option { color: initial; }
+.gkw-controls button { cursor: pointer; }
+.gkw-controls button:hover { background: rgba(127, 127, 127, 0.15); }
+.gkw-plot { width: 100%; min-height: 2rem; }
+.gkw-note { opacity: 0.75; font-size: 0.9em; }
+.gkw-code:empty { display: none; }
+.gkw-code { max-height: 12rem; overflow: auto; white-space: pre-wrap; word-break: break-all; }
+#gkw-calc-out table td:first-child { padding-right: 1.5rem; }

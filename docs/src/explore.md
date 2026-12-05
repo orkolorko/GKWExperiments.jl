@@ -1,0 +1,225 @@
+# Explore online
+
+This page lets you compute with the spectral data of the Gauss–Kuzmin–Wirsing
+operator directly in the browser. If ``x`` is uniformly distributed in ``[0,1]``
+and ``T`` is the Gauss map, the distribution function of ``T^n x`` is
+
+```math
+F_n(x) = \int_0^x L^n \mathbf 1
+       = \log_2(1+x) + \sum_{j=2}^{50} \lambda_j^n\, \ell_j(\mathbf 1) \int_0^x v_j + R_{50}(n),
+```
+
+where ``L`` is the transfer operator, ``v_j`` its eigenfunctions (stored as
+coefficients in the basis ``(x-1)^k``) and ``\ell_j`` the dual functionals.
+The ``j=1`` term is ``\log_2(1+x)`` in closed form, so the page computes the
+deviation ``F_n - \log_2(1+x)`` without cancellation.
+
+!!! warning "Exploratory, not certified"
+    Everything on this page is computed in double precision from a rounded copy
+    of the certified data (the files in
+    [`data/web/`](https://github.com/orkolorko/GKWExperiments.jl/tree/main/data/web)).
+    Absolute errors are of order ``10^{-16}``. The certified enclosures, with
+    hundreds of digits, are in `data/` and in the
+    [Dataverse deposit](https://doi.org/10.7910/DVN/HKM3Y2).
+    The tail bound shown is the certified bound
+    ``\|R_{50}(n)\| \le C\rho^{n+1}`` from the paper.
+
+```@raw html
+<div id="gkw-explore">
+<p id="gkw-status" class="gkw-note">Loading data…</p>
+</div>
+```
+
+## Evaluate ``F_n(x)``
+
+```@raw html
+<div class="gkw-controls">
+  <label>n <input id="gkw-calc-n" type="number" min="0" max="1000" value="1"></label>
+  <label>x <input id="gkw-calc-x" type="text" value="1/3" size="10"></label>
+  <span class="gkw-note">x can be a decimal or a fraction such as 1/3.</span>
+</div>
+<div id="gkw-calc-out"></div>
+```
+
+## Plot ``F_n``
+
+The deviation from the Gauss measure decays like ``|\lambda_2|^n \approx 0.3037^n``.
+Scaling it by ``\lambda_2^n`` shows it converging to ``\ell_2(\mathbf 1)\int_0^x v_2``.
+
+```@raw html
+<div class="gkw-controls">
+  <label>n (list) <input id="gkw-fn-ns" type="text" value="0, 1, 2, 3" size="14"></label>
+  <label>show <select id="gkw-fn-mode">
+    <option value="dev" selected>F_n(x) − log₂(1+x)</option>
+    <option value="scaled">(F_n(x) − log₂(1+x)) / λ₂ⁿ</option>
+    <option value="F">F_n(x)</option>
+    <option value="density">density Lⁿ1(x)</option>
+  </select></label>
+  <label><input id="gkw-fn-markov" type="checkbox" checked> lines at x = 1/k</label>
+</div>
+<div id="gkw-fn-plot" class="gkw-plot"></div>
+```
+
+## Continued fraction digits
+
+Write ``x = [0; a_1, a_2, \dots]``. Since ``a_{n+1}(x) = k`` exactly when
+``T^n x \in (1/(k+1), 1/k]``,
+
+```math
+\mathbb P(a_{n+1} = k) = F_n(1/k) - F_n(1/(k+1))
+\;\longrightarrow\; \log_2\Bigl(1 + \frac{1}{k(k+2)}\Bigr).
+```
+
+```@raw html
+<div class="gkw-controls">
+  <label>n <input id="gkw-digits-n" type="number" min="0" max="1000" value="1"></label>
+  <label>k up to <input id="gkw-digits-kmax" type="number" min="2" max="200" value="12"></label>
+  <label><input id="gkw-digits-log" type="checkbox"> log scale</label>
+  <label><input id="gkw-digits-rel" type="checkbox"> relative deviation</label>
+</div>
+<div id="gkw-digits-plot" class="gkw-plot"></div>
+<details><summary>Table</summary><div id="gkw-digits-table"></div></details>
+```
+
+### Other initial densities
+
+Replace the uniform ``x`` by a random ``x`` with density ``f``. Then
+``L^n f = \sum_j \lambda_j^n \ell_j(f) v_j + \text{tail}``, and
+``\ell_j(f) = \sum_k \ell_j((x-1)^k) f_k`` uses the Taylor coefficients ``f_k`` of
+``f`` at ``x = 1``. This needs ``f`` analytic on the disc ``D_1``. Gaussian
+bumps and polynomials qualify. A ``C^\infty`` bump with compact support does
+not, so for it the page shows only a Monte Carlo estimate (sample ``x \sim f``,
+apply the Gauss map ``n`` times, count digits). The Monte Carlo estimate is
+available for every family as a cross-check.
+
+```@raw html
+<div class="gkw-controls">
+  <label>density <select id="gkw-dens-kind">
+    <option value="gauss" selected>Gaussian bump exp(−(x−c)²/2s²)</option>
+    <option value="beta">polynomial x^a (1−x)^b</option>
+    <option value="compact">C^∞ bump with support [c−s, c+s]</option>
+    <option value="uniform">uniform</option>
+  </select></label>
+  <span id="gkw-dens-cs"><label>c <input id="gkw-dens-c" type="number" step="0.05" min="0" max="1" value="0.3"></label>
+  <label>s <input id="gkw-dens-s" type="number" step="0.01" min="0.01" value="0.25"></label></span>
+  <span id="gkw-dens-ab" style="display:none"><label>a <input id="gkw-dens-a" type="number" min="0" max="40" value="2"></label>
+  <label>b <input id="gkw-dens-b" type="number" min="0" max="40" value="5"></label></span>
+</div>
+<div class="gkw-controls">
+  <label>n <input id="gkw-dens-n" type="number" min="0" max="1000" value="1"></label>
+  <label>k up to <input id="gkw-dens-kmax" type="number" min="2" max="60" value="10"></label>
+  <label><input id="gkw-dens-log" type="checkbox"> log scale</label>
+  <label>samples <input id="gkw-dens-samples" type="number" min="1000" max="5000000" value="200000"></label>
+  <button id="gkw-dens-mc" type="button">Run Monte Carlo</button>
+</div>
+<p id="gkw-dens-info" class="gkw-note"></p>
+<div id="gkw-dens-plot" class="gkw-plot"></div>
+<div id="gkw-dens-digits" class="gkw-plot"></div>
+```
+
+## ``F_n`` as a polynomial
+
+``F_n(x) = \sum_k c_k(n) (x-1)^k`` with ``c_k(n) = \sum_j \lambda_j^n \ell_j(\mathbf 1) w_{j,k}``,
+where ``w_{j,k}`` are the coefficients of ``\int_0^x v_j``, from
+``\int_0^x (t-1)^k\,dt = \bigl((x-1)^{k+1} - (-1)^{k+1}\bigr)/(k+1)``.
+The coefficients decay like ``2^{-k}``, because ``\log_2(1+x)`` has its
+singularity at ``x=-1``.
+
+```@raw html
+<div class="gkw-controls">
+  <label>n <input id="gkw-poly-n" type="number" min="0" max="1000" value="1"></label>
+  <label>degree <input id="gkw-poly-deg" type="number" min="1" max="256" value="40"></label>
+  <button id="gkw-poly-copy-julia" type="button">Julia</button>
+  <button id="gkw-poly-copy-python" type="button">Python</button>
+  <button id="gkw-poly-copy-latex" type="button">LaTeX</button>
+</div>
+<pre id="gkw-poly-code" class="gkw-code"></pre>
+<div id="gkw-poly-plot" class="gkw-plot"></div>
+<details><summary>Coefficients</summary><div id="gkw-poly-out"></div></details>
+```
+
+## Rate of convergence
+
+```@raw html
+<div class="gkw-controls">
+  <label>n up to <input id="gkw-conv-nmax" type="number" min="2" max="400" value="40"></label>
+</div>
+<div id="gkw-conv-plot" class="gkw-plot"></div>
+```
+
+The deviation is summed from ``j = 2`` on, so it keeps its relative accuracy
+and follows ``|\lambda_2|^n`` far below ``10^{-16}``. The certified tail bound
+starts above 1 at ``n = 0``, is below ``10^{-20}`` from ``n = 1`` on, and then
+falls by a factor ``\rho \approx 10^{-21}`` per step.
+
+## Eigenvalues
+
+The first 50 eigenvalues alternate in sign. Their ratios approach
+``-1/\varphi^2``, with ``\varphi`` the golden ratio. Hover a point to see the
+enclosure radius and ``\ell_j(\mathbf 1)``.
+
+```@raw html
+<div class="gkw-controls">
+  <label><input id="gkw-eig-asym" type="checkbox" checked> compare with φ^(−2(j−1))</label>
+</div>
+<div id="gkw-eig-plot" class="gkw-plot"></div>
+<div id="gkw-ratio-plot" class="gkw-plot"></div>
+```
+
+### Pseudospectra
+
+Level sets of ``\sigma_{\min}(zI - L_K)``, computed with certified lower and
+upper bounds. Where ``\sigma_{\min}(zI - L_K) > \varepsilon_K = \|L - L_K\|``, the
+point ``z`` is in the resolvent set of ``L``. The highlighted contour is
+``\sigma_{\min} = \varepsilon_K``, and the circles are the excluding circles ``\Gamma_j``.
+
+```@raw html
+<div id="gkw-ps-controls" class="gkw-controls">
+  <label>region <select id="gkw-ps-region"></select></label>
+  <label><input id="gkw-ps-epsk" type="checkbox" checked> highlight σ_min = ε_K</label>
+</div>
+<p id="gkw-ps-info" class="gkw-note"></p>
+<div id="gkw-ps-plot" class="gkw-plot"></div>
+```
+
+## Eigenfunctions
+
+```@raw html
+<div class="gkw-controls">
+  <label>j (list or range) <input id="gkw-ef-js" type="text" value="1-6" size="12"></label>
+  <label><input id="gkw-ef-norm" type="checkbox" checked> normalise to sup = 1</label>
+</div>
+<div id="gkw-ef-plot" class="gkw-plot"></div>
+```
+
+### Removing the leading modes
+
+``F_n^{(j_0)}(x) = \int_0^x \sum_{j \ge j_0} \lambda_j^n \ell_j(\mathbf 1) v_j``.
+As modes are removed, the structure at the Markov partition points ``x = 1/k``
+becomes visible.
+
+```@raw html
+<div class="gkw-controls">
+  <label>j₀ = <span id="gkw-rm-j0-val">2</span> <input id="gkw-rm-j0" type="range" min="2" max="50" value="2"></label>
+  <label>n (list) <input id="gkw-rm-ns" type="text" value="1, 2, 5" size="10"></label>
+  <label><input id="gkw-rm-scale" type="checkbox"> divide by λ<sub>j₀</sub><sup>n</sup></label>
+</div>
+<div id="gkw-rm-plot" class="gkw-plot"></div>
+```
+
+## Data files
+
+The page reads tab-separated files, which you can also download:
+
+```@raw html
+<ul>
+  <li><a data-gkw-file="eigenvalues.tsv">eigenvalues.tsv</a>: j, λ_j, its enclosure radius, ℓ_j(1), its radius</li>
+  <li><a data-gkw-file="eigenfunctions.tsv">eigenfunctions.tsv</a>: coefficients of v_j in the basis (x−1)^k</li>
+  <li><a data-gkw-file="tail.tsv">tail.tsv</a>: constants of the tail bound</li>
+</ul>
+```
+
+Lines starting with `#` give their source. They are written by
+`scripts/export_web_data.jl`; optional files (`duals.tsv`,
+`pseudospectra_regions.tsv`, `pseudospectra.tsv`) switch on the corresponding
+panels when present.
