@@ -1,5 +1,5 @@
 # Rigorous upper bound on the far block of the reverse Ritz splitting of the GKW matrix A_K,
-# for the frame Q of the 50 leading eigenvectors (orthonormalised in BigFloat):
+# for the frame Q of the m leading eigenvectors (default 50) (orthonormalised in BigFloat):
 #
 #   gbar  >= || (I - QQ*) A_K (I - QQ*) ||_2   by one rigorous SVD (BallArithmetic.svd_bound_L2_opnorm)
 #   gamma2 >= || (I - QQ*) A_K Q ||_2,  gamma1 >= || Q* A_K (I - QQ*) ||_2   (same routine)
@@ -9,17 +9,18 @@
 # the Q actually used. Q is not exactly orthonormal; ||Q*Q - I|| is bounded and printed, since the
 # two-block theorem for an almost-orthonormal frame (CertifiedPseudospectra, couplings.jl) needs it.
 #
-#   julia +1.12 --project=. -t 16 scripts/farblock_svd_bound.jl [K] [bits]
+#   julia +1.12 --project=. -t 16 scripts/farblock_svd_bound.jl [K] [bits] [m]
 
 using GKWExperiments, ArbNumerics, BallArithmetic, LinearAlgebra, GenericLinearAlgebra, Printf, Dates
 
 const SCRIPT = splitext(basename(@__FILE__))[1]
 K    = length(ARGS) >= 1 ? parse(Int, ARGS[1]) : 256
 bits = length(ARGS) >= 2 ? parse(Int, ARGS[2]) : 512
+m    = length(ARGS) >= 3 ? parse(Int, ARGS[3]) : 50     # frame: the m leading eigenvectors
 host = gethostname()
 outdir = joinpath(homedir(), "ResearchData", "GKW_Data", "farblock_estimate", "data")
 mkpath(outdir)
-io = open(joinpath(outdir, "$SCRIPT.K$(K).b$(bits).$host.log"), "w")
+io = open(joinpath(outdir, "$SCRIPT.K$(K).b$(bits).m$(m).$host.log"), "w")
 commit = readchomp(`git -C $(pkgdir(GKWExperiments)) rev-parse HEAD`)
 dirty = !isempty(readchomp(`git -C $(pkgdir(GKWExperiments)) status --porcelain`))
 say(args...) = (println(io, args...); println(args...); flush(io))
@@ -35,14 +36,14 @@ say(@sprintf("# K = %d, %d bits; max radius of A_K = %.3e", K, bits, Float64(max
 A = real.(BallArithmetic.mid(Ab))
 F = eigen(A)
 p = sortperm(abs.(F.values); rev = true)
-say(@sprintf("# |lambda_50| ~ %.6e, |lambda_51| ~ %.6e (floating point)",
-             Float64(abs(F.values[p[50]])), Float64(abs(F.values[p[51]]))))
-Q = Matrix(qr(real.(F.vectors[:, p[1:50]])).Q)[:, 1:50]
+say(@sprintf("# frame of %d eigenvectors; |lambda_50| ~ %.6e, |lambda_%d| ~ %.6e, |lambda_%d| ~ %.6e (floating point)",
+             m, Float64(abs(F.values[p[50]])), m, Float64(abs(F.values[p[m]])), m + 1, Float64(abs(F.values[p[m+1]]))))
+Q = Matrix(qr(real.(F.vectors[:, p[1:m]])).Q)[:, 1:m]
 
 Qb = BallMatrix(Q)
 n = size(A, 1)
 Pb = BallMatrix(Matrix{BigFloat}(I, n, n)) - Qb * Qb'
-orthdef = upper_bound_L2_opnorm(Qb' * Qb - BallMatrix(Matrix{BigFloat}(I, 50, 50)))
+orthdef = upper_bound_L2_opnorm(Qb' * Qb - BallMatrix(Matrix{BigFloat}(I, m, m)))
 t0 = time(); gbar = svd_bound_L2_opnorm(Pb * Ab * Pb); tg = time() - t0
 γ2 = svd_bound_L2_opnorm(Pb * Ab * Qb)
 γ1 = svd_bound_L2_opnorm(Qb' * Ab * Pb)
