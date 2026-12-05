@@ -1347,7 +1347,10 @@ All arithmetic uses directed rounding for rigorous bounds.
 # Returns
 - `(resolvent_Ak_high, alpha_high, is_valid)` tuple
 """
-function reverse_transfer_resolvent_bound(M_inf::Float64, eps_K_high::Float64)
+function reverse_transfer_resolvent_bound(M_inf::Real, eps_K_high::Real)
+    # inputs are upper bounds: convert to Float64 rounding up, never to nearest
+    M_inf = Float64(M_inf, RoundUp)
+    eps_K_high = Float64(eps_K_high, RoundUp)
     # α_high = M_inf · ε_{K_high}, rigorous upper bound
     alpha_high = setrounding(Float64, RoundUp) do
         M_inf * eps_K_high
@@ -1382,8 +1385,11 @@ Rigorous Riesz projector error bound with directed rounding.
 # Returns
 - `(error_bound, is_valid)` tuple
 """
-function projector_approximation_error_rigorous(contour_length::Float64,
-        resolvent_Ak_high::Float64, eps_K_high::Float64)
+function projector_approximation_error_rigorous(contour_length::Real,
+        resolvent_Ak_high::Real, eps_K_high::Real)
+    contour_length = Float64(contour_length, RoundUp)
+    resolvent_Ak_high = Float64(resolvent_Ak_high, RoundUp)
+    eps_K_high = Float64(eps_K_high, RoundUp)
     alpha = setrounding(Float64, RoundUp) do
         eps_K_high * resolvent_Ak_high
     end

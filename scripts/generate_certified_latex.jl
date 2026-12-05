@@ -351,8 +351,8 @@ clusters = finite_result.block_schur.clusters
 num_clusters = length(clusters)
 
 println("VBD found $num_clusters eigenvalue clusters")
-println("Residual ‖A - QTQ'‖ = $(finite_result.block_schur.residual_norm)")
-println("Orthogonality ‖Q'Q - I‖ = $(finite_result.block_schur.orthogonality_defect)")
+println("Projected residual ‖Q⁻¹(AQ - QT)‖ = $(finite_result.block_schur.projected_residual_norm)")
+println("Inverse defect ‖Q⁻¹Q - I‖ = $(finite_result.block_schur.inverse_defect_norm)")
 println()
 
 # Extract eigenvalue centers and VBD radii, sorted by magnitude
@@ -641,8 +641,8 @@ open(OUTPUT_PATH, "w") do io
     println(io, "Truncation error \$\\varepsilon_K\$ & $(latex_sci(eps_K_float)) \\\\")
     println(io, "\$C_2\$ splitting parameter \$N\$ & $N_SPLITTING \\\\")
     println(io, "Resolvent circle samples & $CIRCLE_SAMPLES \\\\")
-    println(io, "VBD residual \$\\|A - QTQ'\\|\$ & $(latex_sci(finite_result.block_schur.residual_norm)) \\\\")
-    println(io, "VBD orthogonality \$\\|Q'Q - I\\|\$ & $(latex_sci(finite_result.block_schur.orthogonality_defect)) \\\\")
+    println(io, "VBD projected residual \$\\|Q^{-1}(AQ - QT)\\|\$ & $(latex_sci(finite_result.block_schur.projected_residual_norm)) \\\\")
+    println(io, "VBD inverse defect \$\\|Q^{-1}Q - I\\|\$ & $(latex_sci(finite_result.block_schur.inverse_defect_norm)) \\\\")
     println(io, "Eigenvalues certified & $num_certified \\\\")
     println(io, "\\bottomrule")
     println(io, "\\end{tabular}")

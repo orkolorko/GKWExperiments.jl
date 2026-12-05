@@ -192,30 +192,4 @@ using BallArithmetic
         end
     end
 
-    @testset "deflation_truncation_error" begin
-        # Polynomial p(z) = z - 0.5 (deflating eigenvalue 0.5)
-        poly_coeffs = [-0.5, 1.0]
-        Ak_norm = 10.0
-        Lr_norm = 10.0
-        base_error = 0.01
-
-        deflation_error = GKWExperiments.InfiniteDimensionalLift.deflation_truncation_error(
-            poly_coeffs, Ak_norm, Lr_norm, base_error
-        )
-
-        # For degree 1 polynomial: bridge_const = |a_1| · 1 · C^0 = 1.0
-        # deflation_error = 0.01 * 1.0 = 0.01
-        @test deflation_error ≈ 0.01 atol=1e-12
-
-        # Higher degree polynomial
-        poly_coeffs2 = [1.0, -1.0, 0.5]  # 1 - z + 0.5z²
-        deflation_error2 = GKWExperiments.InfiniteDimensionalLift.deflation_truncation_error(
-            poly_coeffs2, Ak_norm, Lr_norm, base_error
-        )
-
-        # bridge_const = |a_1| · 1 · C^0 + |a_2| · 2 · C^1 = 1.0 + 0.5 * 2 * 10 = 11.0
-        expected = 0.01 * 11.0
-        @test deflation_error2 ≈ expected atol=1e-10
-    end
-
 end

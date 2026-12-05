@@ -43,10 +43,10 @@ using BallArithmetic
         @test length(bs.clusters) >= 1
 
         # Check VBD verification bounds (relax tolerance for numerical errors)
-        @test isfinite(bs.residual_norm)
-        @test isfinite(bs.orthogonality_defect)
-        @test bs.residual_norm < 1e-8
-        @test bs.orthogonality_defect < 1e-8
+        @test isfinite(bs.projected_residual_norm)
+        @test isfinite(bs.inverse_defect_norm)
+        @test bs.projected_residual_norm < 1e-8
+        @test bs.inverse_defect_norm < 1e-8
 
         # Check projections were computed
         @test length(result.projections_of_one) == length(bs.clusters)
@@ -65,8 +65,8 @@ using BallArithmetic
         @test result.s_parameter ≈ 1.0 + 0.0im
 
         # Block Schur should have reasonable bounds
-        @test result.block_schur.residual_norm < 1e-8
-        @test result.block_schur.orthogonality_defect < 1e-8
+        @test result.block_schur.projected_residual_norm < 1e-8
+        @test result.block_schur.inverse_defect_norm < 1e-8
 
         # Should have at least one cluster
         @test length(result.block_schur.clusters) >= 1
@@ -145,12 +145,12 @@ using BallArithmetic
         # Test with s = 1 + 0.1i
         s1 = ArbComplex(1.0, 0.1)
         result1 = certify_gkw_eigenspaces(s1; K=10)
-        @test result1.block_schur.residual_norm < 1e-8
+        @test result1.block_schur.projected_residual_norm < 1e-8
 
         # Test with s = 0.6 + 0.2i
         s2 = ArbComplex(0.6, 0.2)
         result2 = certify_gkw_eigenspaces(s2; K=10)
-        @test result2.block_schur.residual_norm < 1e-8
+        @test result2.block_schur.projected_residual_norm < 1e-8
     end
 
     @testset "show method" begin
