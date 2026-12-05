@@ -102,4 +102,12 @@ export RigorousBlockSchurResult, MiyajimaVBDResult
 export rigorous_block_schur, miyajima_vbd
 export collatz_upper_bound_L2_opnorm
 
+# Certified data (Harvard Dataverse or data/) and the "Explore online" computations
+include("GKWData.jl")
+using .GKWData
+export SpectralData, Enclosure, GKW_DATAVERSE_DOI, GKW_SCHEMA
+export download_certified_data, load_spectral_data, is_certified_data, projection_coefficients
+export deviation, distribution_function, partial_distribution, tail_bound
+export digit_probability, gauss_kuzmin, power_series, eigenfunction
+
 end

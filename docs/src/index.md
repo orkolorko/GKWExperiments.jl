@@ -4,20 +4,62 @@ CurrentModule = GKWExperiments
 
 # GKWExperiments.jl
 
-`GKWExperiments.jl` provides ArbNumerics-based tools for experimenting with the
-transfer operator that appears in the study of the Gauss–Kuzmin–Wirsing
-constant.  The package exposes high-level helpers for precomputing Hurwitz zeta
-tables and for assembling Galerkin discretisations of the operator.
+This package contains the computer-assisted part of
 
-Key features:
-- Hurwitz and Dirichlet zeta function evaluation
-- Galerkin discretisations of the GKW transfer operator
-- **Rigorous eigenvalue certification** via resolvent bounds
-- **Spectral projectors** for non-normal operators
-- **Spectral expansion** L^n · 1 = Σᵢ λᵢⁿ Πᵢ(1)
-- **The Gauss problem**: convergence of ∫₀ˣ Lⁿ·1 dt to log₂(1+x)
+> I. Nisoli, *Certified spectral approximation of transfer operators and the
+> Gauss map*, [arXiv:2602.19435](https://arxiv.org/abs/2602.19435).
 
-## Getting started
+It certifies the leading part of the spectrum of the Gauss–Kuzmin–Wirsing
+(GKW) transfer operator
+
+```math
+(Lf)(x) = \sum_{n \ge 1} \frac{1}{(x+n)^2}\, f\Bigl(\frac{1}{x+n}\Bigr)
+```
+
+acting on the Hardy space ``H^2(D_1)``, and uses it to solve the Gauss–Kuzmin
+problem: how fast the distribution of ``T^n x``, for ``T`` the Gauss map and
+``x`` uniform, converges to the Gauss measure.
+
+## What is certified
+
+- The first **50 eigenvalues** of ``L`` are simple. Each is enclosed in a ball
+  of radius between ``10^{-176}`` (leading ones) and ``10^{-119}`` (``j = 50``).
+- In particular the **Wirsing constant** ``\lambda_2`` is known to more than
+  175 digits:
+  ``\lambda_2 = -0.30366300289873265859744812190155623311087735225365789518824548146722\ldots``
+- The spectral coefficients ``\ell_j(\mathbf 1)`` are certified, with their
+  signs, for all 50 eigenvalues.
+- The **spectral expansion** ``L^n \mathbf 1 = \sum_{j \le 50} \lambda_j^n \ell_j(\mathbf 1) v_j + R_{50}(n)``
+  holds with ``\|R_{50}(n)\| \le 3.72 \cdot 10^{21} \cdot (1.01 \cdot 10^{-21})^{n+1}``,
+  so the distribution function ``F_n(x) = \int_0^x L^n \mathbf 1`` is known to
+  better than ``10^{-20}`` already for ``n = 1``.
+
+## Where to go next
+
+- **[Explore online](explore.md).** Compute ``F_n(x)``, continued fraction
+  digit probabilities and more in the browser, from a low-precision copy of the data.
+- **[Data](data.md).** The certified data, with hundreds of digits, are
+  deposited on Harvard Dataverse:
+  [doi:10.7910/DVN/HKM3Y2](https://doi.org/10.7910/DVN/HKM3Y2).
+  This page describes the files and how to read them.
+- **[Discretization](discretization.md).** How the Galerkin matrix ``A_K`` is
+  assembled and how the truncation error ``\varepsilon_K = \|L - L_K\|`` is bounded.
+- **[Certification pipeline](certification_pipeline.md).** How the matrix
+  computations are lifted to rigorous statements about ``L``.
+- **[How to cite](citing.md).** The paper, the code and the data.
+
+## Installing
+
+The package is not registered. Clone the repository and instantiate its
+environment; the `Manifest.toml` pins the exact versions used for the paper.
+
+```julia
+import Pkg
+Pkg.activate(".")
+Pkg.instantiate()
+```
+
+## A first computation
 
 ```julia
 julia> using GKWExperiments, ArbNumerics
@@ -33,83 +75,4 @@ julia> size(Z), length(ws)
 ((5, 64), 64)
 ```
 
-All exported functions are documented in the API reference below.  Docstrings
-are available at the REPL through Julia's help mode as usual, e.g. `?mid`.
-
-## Further reading
-
-- [Discretization](discretization.md): how the matrix $A_K$ is assembled and how $\varepsilon_K$ is bounded.
-- [Certification Pipeline](certification_pipeline.md): detailed walkthrough of the two-script resolvent/NK pipeline.
-
-## Certification Scripts
-
-The `scripts/` directory contains ready-to-run examples for eigenvalue certification
-and spectral analysis.
-
-### Basic Certification
-
-`scripts/certify_eigenvalues.jl` certifies eigenvalues and generates plots:
-
-```bash
-julia --project scripts/certify_eigenvalues.jl
-```
-
-This produces:
-- Certification log with eigenvalue bounds
-- Projection of the constant function 1 onto each eigenspace
-- Plot of L^k · 1 iterates converging to the invariant density
-
-### High-Precision Spectral Expansion
-
-`scripts/high_precision_spectral.jl` computes the rigorous spectral expansion:
-
-```math
-L^n \cdot 1 = \sum_{i=1}^{m} \lambda_i^n \Pi_i(1) + O(|\lambda_{m+1}|^n)
-```
-
-where Πᵢ is the spectral projector onto the i-th eigenspace.
-
-```bash
-# Serial mode
-julia --project scripts/high_precision_spectral.jl
-
-# Distributed mode (parallel resolvent certification)
-julia -p 4 --project scripts/high_precision_spectral.jl
-```
-
-Key outputs:
-- Certified eigenvalues: λ₁ ≈ 1, λ₂ ≈ -0.3037 (Wirsing constant), ...
-- Spectral projector coefficients Πᵢ(1)
-- Tail error bounds using compactness
-- The Gauss problem: G_n(x) = ∫₀ˣ Lⁿ·1 dt → log₂(1+x)
-
-### Distributed Computing
-
-BallArithmetic.jl provides a `DistributedExt` extension for parallel resolvent
-certification. When `Distributed` is loaded, `run_certification` accepts workers:
-
-```julia
-using Distributed
-addprocs(4)
-@everywhere using BallArithmetic, BallArithmetic.CertifScripts
-
-# Use distributed certification
-cert_data = run_certification(A, circle, workers())
-```
-
-## API Reference
-
-```@index
-```
-
-```@autodocs
-Modules = [
-    GKWExperiments,
-    GKWExperiments.GKWDiscretization,
-    GKWExperiments.ArbZeta,
-    GKWExperiments.Constants,
-    GKWExperiments.Polynomials,
-    GKWExperiments.EigenspaceCertification,
-    GKWExperiments.InfiniteDimensionalLift,
-]
-```
+All exported functions are documented in the [API reference](api.md).
