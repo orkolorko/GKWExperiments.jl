@@ -35,11 +35,13 @@ const R_FRAME    = 1e-13                                        # Float64 eigend
 const STEPS      = parse(Int, get(ENV, "GKW_STEPS", "400"))    # BigFloat subspace iteration
 const N_SPLIT    = 5000                                         # splitting of C_2 and beta_K
 # warm start: a directory holding the Schur pair gkw_schur_{Q,T}_K<WARM_K>.tsv.gz of the leading
-# block A_<WARM_K> (the Dataverse deposit); the two frames then start from it (schur_start_frame)
-# and take STEPS_WARM steps instead of STEPS. Empty: the Float64 frames start the iteration.
+# block A_<WARM_K> (the Dataverse deposit); the right frame then starts from it
+# (schur_start_frame) and takes STEPS_WARM steps instead of STEPS, and so does the left frame when
+# GKW_WARM_LEFT=true. Otherwise the Float64 frames start the iteration, with STEPS steps.
 const WARM       = get(ENV, "GKW_WARM", "")
 const WARM_K     = parse(Int, get(ENV, "GKW_WARM_K", "1024"))
 const STEPS_WARM = parse(Int, get(ENV, "GKW_STEPS_WARM", "20"))
+const WARM_LEFT  = parse(Bool, get(ENV, "GKW_WARM_LEFT", "false"))
 const HOST = gethostname()
 const RUN = joinpath(homedir(), "ResearchData", "GKW_Data", "$SCRIPT.K$K_RED.$HOST")
 const CACHE = joinpath(RUN, "bulk")
@@ -49,7 +51,7 @@ const LOG = open(joinpath(RUN, "$SCRIPT.$HOST.log"), MODE === :scratch ? "w" : "
 say(args...) = (println(LOG, args...); println(args...); flush(LOG); flush(stdout))
 const T0 = time()
 header = run_header(GKWExperiments, "examples/$SCRIPT.jl"; mode = MODE, K_RED, BITS_RED, NEIG,
-    KS, R_FRAME, STEPS, N_SPLIT, WARM, WARM_K, STEPS_WARM)
+    KS, R_FRAME, STEPS, N_SPLIT, WARM, WARM_K, STEPS_WARM, WARM_LEFT)
 say(header)
 
 stage(name) = joinpath(CACHE, "$name.jls")
@@ -69,8 +71,9 @@ up(x) = Float64(x, RoundUp)
 
 # the start of refine_frame: the Float64 frame Q0, or the warm start with as many columns, and the
 # number of steps; ||M X - X X*MX||_F of the start and of the result go to the log (a diagnostic)
+warm(side) = !isempty(WARM) && (side === :right || WARM_LEFT)
 function start_frame(Q0, side)
-    isempty(WARM) && return Q0, STEPS
+    warm(side) || return Q0, STEPS
     Qs, Ts = load_schur_pair(joinpath(WARM, "gkw_schur_Q_K$WARM_K.tsv.gz"),
         joinpath(WARM, "gkw_schur_T_K$WARM_K.tsv.gz"), WARM_K + 1)
     return schur_start_frame(Qs, Ts, size(Q0, 2), K_RED + 1; side), STEPS_WARM
@@ -87,7 +90,7 @@ function refine_logged(Ab, Q0, side)
     S, steps = start_frame(Q0, side)
     Am = BallArithmetic.mid(Ab)
     say(@sprintf("# %s frame: start %s, %d columns, residual %.3e; %d steps", side,
-        isempty(WARM) ? "Float64" : "warm K = $WARM_K", size(S, 2), frame_residual(Am, S), steps))
+        warm(side) ? "warm K = $WARM_K" : "Float64", size(S, 2), frame_residual(Am, S), steps))
     Q = refine_frame(Ab, S; steps)
     say(@sprintf("# %s frame: residual after %d steps %.3e", side, steps, frame_residual(Am, Q)))
     return Q
