@@ -144,45 +144,28 @@ end
 """
     _arb_to_float64_upper(x)
 
-Convert an ArbReal ball to a rigorous Float64 upper bound.
-
-Returns `midpoint(x) + radius(x) + conversion_error`, converted to Float64
-with upward rounding. The conversion error accounts for the precision lost
-when truncating the Arb midpoint to Float64.
+A Float64 upper bound for the real ball `x` (an ArbReal, or the real part of an ArbComplex):
+[`_arb_to_bigfloat_upper`](@ref) rounded upward to Float64. A positive bound below the smallest
+Float64 becomes `nextfloat(0.0)`, never `0.0`.
 """
-function _arb_to_float64_upper(x)
-    x_real = real(x)
-    mid_arb = ArbNumerics.midpoint(x_real)
-    rad_arb = ArbNumerics.radius(x_real)
+_arb_to_float64_upper(x) = Float64(_arb_to_bigfloat_upper(x), RoundUp)
 
-    mid_f64 = Float64(mid_arb)
-    rad_f64 = Float64(rad_arb)
-
-    # Conversion error: |mid_arb - mid_f64|
-    mid_big = parse(BigFloat, string(mid_arb))
-    conv_err = Float64(abs(mid_big - BigFloat(mid_f64)))
-
-    # Rigorous upper bound
-    setrounding(Float64, RoundUp) do
-        mid_f64 + rad_f64 + conv_err
-    end
-end
+_arb_bits(::ArbReal{P}) where {P} = P
 
 """
     _arb_to_bigfloat_upper(x)
 
-Convert an ArbReal ball to a rigorous BigFloat upper bound.
-
-Returns `midpoint(x) + radius(x)` converted to BigFloat with upward rounding.
-At matching precision (BigFloat ≥ Arb), the midpoint conversion is exact and
-no conversion error needs to be tracked.
+A BigFloat upper bound for the real ball `x`, at the current BigFloat precision:
+`midpoint(x) + radius(x)` with upward rounding. The midpoint and radius are read into BigFloat at
+the precision of `x` plus 64 bits, where the conversion is exact, so only the final sum rounds.
 """
 function _arb_to_bigfloat_upper(x)
     x_real = real(x)
-    mid_bf = BigFloat(ArbNumerics.midpoint(x_real))
-    rad_bf = BigFloat(ArbNumerics.radius(x_real))
+    m, r = setprecision(BigFloat, _arb_bits(x_real) + 64) do
+        BigFloat(ArbNumerics.midpoint(x_real)), BigFloat(ArbNumerics.radius(x_real))
+    end
     setrounding(BigFloat, RoundUp) do
-        mid_bf + rad_bf
+        m + r
     end
 end
 

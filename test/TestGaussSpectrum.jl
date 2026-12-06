@@ -104,3 +104,20 @@ end
         @test_throws ArgumentError schur_start_frame(F.Z, F.T, m, n - 1)
     end
 end
+
+# Float64 upper bounds of Arb balls, including one below the smallest Float64 (eps_K at K = 2048
+# is about 1.6e-360 and used to be returned as 0.0).
+@testset "Arb upper bounds" begin
+    up = GKWExperiments._arb_to_float64_upper
+    upb = GKWExperiments._arb_to_bigfloat_upper
+    setprecision(BigFloat, 256) do
+        tiny = ArbReal{1024}(2)^(-1200)
+        @test up(tiny) == nextfloat(0.0)
+        @test upb(tiny) >= setprecision(() -> BigFloat(2)^(-1200), BigFloat, 2048)
+        for x in (ArbReal{1024}(1) / 3, ArbReal{256}(-2) / 7, ArbReal{64}(10)^300 / 7)
+            exact = setprecision(() -> BigFloat(ArbNumerics.midpoint(x)), BigFloat, 2048)
+            @test big(up(x)) >= exact && big(upb(x)) >= exact
+        end
+        @test up(ArbComplex{256}(1, 1) / 3) > 1 / 3
+    end
+end
