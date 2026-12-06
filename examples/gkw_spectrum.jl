@@ -29,6 +29,7 @@ MODE in (:scratch, :continue, :recertify) || error("mode must be scratch, contin
 # ---------------------------------------------------------------------------- constants
 const K_RED      = parse(Int, get(ENV, "GKW_K_RED", "2048"))   # reduction
 const BITS_RED   = parse(Int, get(ENV, "GKW_BITS_RED", "1024"))
+const ASM_EXTRA  = K_RED + 64                                   # assembly precision: + these bits
 const NEIG       = parse(Int, get(ENV, "GKW_NEIG", "50"))      # eigenvalues certified
 const KS         = 20                                           # singular vectors per side
 const R_FRAME    = 1e-13                                        # Float64 eigendirections kept
@@ -50,8 +51,8 @@ mkpath(joinpath(RUN, "data")); mkpath(CACHE)
 const LOG = open(joinpath(RUN, "$SCRIPT.$HOST.log"), MODE === :scratch ? "w" : "a")
 say(args...) = (println(LOG, args...); println(args...); flush(LOG); flush(stdout))
 const T0 = time()
-header = run_header(GKWExperiments, "examples/$SCRIPT.jl"; mode = MODE, K_RED, BITS_RED, NEIG,
-    KS, R_FRAME, STEPS, N_SPLIT, WARM, WARM_K, STEPS_WARM, WARM_LEFT)
+header = run_header(GKWExperiments, "examples/$SCRIPT.jl"; mode = MODE, K_RED, BITS_RED,
+    ASM_EXTRA, NEIG, KS, R_FRAME, STEPS, N_SPLIT, WARM, WARM_K, STEPS_WARM, WARM_LEFT)
 say(header)
 
 stage(name) = joinpath(CACHE, "$name.jls")
@@ -98,7 +99,7 @@ end
 
 # ---------------------------------------------------------------------------- 1. reduction
 setprecision(ArbFloat, BITS_RED); setprecision(BigFloat, BITS_RED)
-Ab = cached(() -> assemble_gkw_ball(K_RED), "assemble")
+Ab = cached(() -> assemble_gkw_ball(K_RED; extra_bits = ASM_EXTRA), "assemble")
 Q = cached("frame"; reuse = MODE !== :scratch) do
     A64 = Float64.(BallArithmetic.mid(Ab))
     Q0, info = two_sided_frame(x -> A64 * x, x -> A64' * x, K_RED + 1, R_FRAME; ks = KS,

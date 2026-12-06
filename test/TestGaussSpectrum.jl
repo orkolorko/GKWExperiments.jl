@@ -121,3 +121,19 @@ end
         @test up(ArbComplex{256}(1, 1) / 3) > 1 / 3
     end
 end
+
+# The assembly at the working precision plus K + 64 bits: radii at the rounding level of the
+# working precision, and balls that intersect those of an assembly at the working precision.
+@testset "assemble_gkw_ball precision" begin
+    setprecision(ArbFloat, 256)
+    setprecision(BigFloat, 256) do
+        K = 96
+        A = assemble_gkw_ball(K)
+        A0 = assemble_gkw_ball(K; extra_bits = 0)
+        @test precision(BallArithmetic.mid(A)[1, 1]) == 256
+        @test maximum(BallArithmetic.rad(A)) <= big(2.0)^-250
+        @test maximum(BallArithmetic.rad(A0)) > big(2.0)^-200
+        @test all(abs.(BallArithmetic.mid(A) .- BallArithmetic.mid(A0)) .<=
+                  BallArithmetic.rad(A) .+ BallArithmetic.rad(A0))
+    end
+end

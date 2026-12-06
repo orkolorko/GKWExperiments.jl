@@ -35,20 +35,33 @@ import ..InfiniteDimensionalLift: one_sided_resolvent_bound, resolvent_bridge_co
 export assemble_gkw_ball, refine_frame, far_block_bound, GKWDiscCertificate, certify_gkw_disc
 
 """
-    assemble_gkw_ball(K) -> BallMatrix{BigFloat}
+    assemble_gkw_ball(K; extra_bits = K + 64) -> BallMatrix{BigFloat}
 
 The ``(K+1)\\times(K+1)`` matrix ``A_K`` of the GKW operator at ``s = 1`` in the basis
 ``(w-1)^j`` of ``H^2(D_1)``, an orthonormal basis, so that the spectral norm of a matrix is the
-``H^2(D_1)`` norm of the operator it represents. The entries are Arb balls at the current
-`ArbFloat` precision, converted to a BigFloat ball matrix at the current `BigFloat` precision with
-their radii; the caller sets both precisions.
+``H^2(D_1)`` norm of the operator it represents, as a BigFloat ball matrix at the current BigFloat
+precision.
+
+The entries are Arb balls (`gkw_matrix_direct_fast`) computed at the current `ArbFloat` working
+precision plus `extra_bits`. Column ``k`` is an alternating sum with the binomial coefficients
+``\\binom{k}{j}``. At a fixed precision the radii grow by about one bit per column: at 1024 bits
+and ``K = 2048`` the largest radius was ``7 \\cdot 10^{-241}`` in column 256, ``1.1 \\cdot 10^{-9}``
+in column 1024 and ``5 \\cdot 10^{299}`` in column 2049; at ``1024 + 256 + 64`` bits and
+``K = 256`` it was ``2^{-1117}``. The
+balls are read into BigFloat at their own precision, where the conversion is exact, and then
+rounded to the current BigFloat precision with the rounding error added to the radii
+(`BallArithmetic._convert_to_precision`).
 """
-function assemble_gkw_ball(K::Integer)
-    M = gkw_matrix_direct_fast(ArbComplex(1.0, 0.0); K = K, threaded = true)
-    Mb = BallMatrix(BigFloat, M)
+function assemble_gkw_ball(K::Integer; extra_bits::Integer = K + 64)
+    P = ArbNumerics.workingprecision(ArbFloat) + extra_bits
+    M = gkw_matrix_direct_fast(ArbComplex{P}(1.0, 0.0); K = K, threaded = true)
     # at s = 1 the entries are real: a disc of centre c and radius r around a real number contains
     # it in the interval Re c ± r, so the real parts with the same radii enclose the matrix
-    return BallMatrix(real.(mid(Mb)), rad(Mb))
+    Mb = setprecision(BigFloat, P + 64) do
+        B = BallMatrix(BigFloat, M)
+        BallMatrix(real.(mid(B)), rad(B))
+    end
+    return BallArithmetic._convert_to_precision(Mb, precision(BigFloat))
 end
 
 """
