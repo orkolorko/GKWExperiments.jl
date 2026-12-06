@@ -74,3 +74,33 @@ using GenericLinearAlgebra
         @test rp.lambda_err < 1e-7                 # first order in ε_48 ≈ 2.4e-8 (one-sided truncation)
     end
 end
+
+# The warm start from a Schur pair of a leading block, real and padded with zeros: the first p
+# right columns span an invariant subspace of the block, and each left column is a left
+# eigenvector of the block for T[p, p].
+@testset "schur_start_frame" begin
+    setprecision(ArbFloat, 256)
+    setprecision(BigFloat, 256) do
+        K = 24
+        A = real.(BallArithmetic.mid(assemble_gkw_ball(K)))
+        n = K + 1
+        F = schur(Complex{BigFloat}.(A))
+        m = 6
+        for side in (:right, :left)
+            S = schur_start_frame(F.Z, F.T, m, n + 5; side)
+            @test size(S) == (n + 5, m) && eltype(S) == BigFloat
+            @test all(iszero, S[n+1:end, :])
+            M = side === :right ? A : Matrix(transpose(A))
+            for p in 1:m
+                if side === :right
+                    X = Matrix(qr(S[1:n, 1:p]).Q)[:, 1:p]
+                    @test norm(M * X - X * (X' * M * X)) <= 1e-60
+                else
+                    v = S[1:n, p]
+                    @test norm(M * v - real(F.T[p, p]) * v) <= 1e-60 * norm(v)
+                end
+            end
+        end
+        @test_throws ArgumentError schur_start_frame(F.Z, F.T, m, n - 1)
+    end
+end

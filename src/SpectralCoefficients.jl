@@ -32,7 +32,7 @@ module SpectralCoefficients
 using LinearAlgebra
 using BallArithmetic
 
-export load_schur_pair, schur_pair_defects, triangular_eigvec_balls, SpectralCoefficient,
+export load_schur_pair, schur_pair_defects, triangular_eigvec_balls, schur_start_frame, SpectralCoefficient,
     spectral_coefficient, normalized_eigenpair, ResidualProjector, residual_projector
 
 """
@@ -112,6 +112,42 @@ function triangular_eigvec_balls(T::AbstractMatrix, p::Integer)
         y[i] = -s / d
     end
     return x, y                        # y here is w = conj(left eigenvector): P_T = x wᵀ
+end
+
+"""
+    schur_start_frame(Q, T, m, N; side = :right) -> Matrix{BigFloat}
+
+A starting frame of `m` columns and `N ≥ size(Q, 1)` rows for `refine_frame`, from a Schur pair
+`A Q ≈ Q T` of a leading block of the matrix being refined (for instance the pair of `A_1024`
+from [`load_schur_pair`](@ref), as a start for `A_2048`), padded with zeros. `side = :right`:
+the first `m` Schur vectors, which span the right invariant subspace of `T[1:m, 1:m]`;
+`side = :left`: for `p = 1..m` the vector `conj(Q) w_p`, where `wᵀ_p T = T[p,p] wᵀ_p`
+(`triangular_eigvec_balls`, midpoints), so that `(conj(Q) w_p)ᵀ A = T[p,p] (conj(Q) w_p)ᵀ` when
+`Q` is unitary: a frame for the left eigenvectors of `A`, i.e. the right ones of `Aᵀ`.
+
+Each column is multiplied by the conjugate phase of its entry of largest modulus and its real
+part is kept: for a real matrix whose leading eigenvalues are real, as for the GKW operator at
+`s = 1`, these spans are real. Nothing about the result is certified or needs to be: it is a
+start, and the certificate is formed for the frame `refine_frame` returns.
+"""
+function schur_start_frame(Q::AbstractMatrix, T::AbstractMatrix, m::Integer, N::Integer;
+        side::Symbol = :right)
+    n = size(Q, 1)
+    (1 <= m <= n && N >= n) || throw(ArgumentError("need 1 ≤ m ≤ $n and N ≥ $n"))
+    side in (:right, :left) || throw(ArgumentError("side must be :right or :left"))
+    R = real(eltype(Q))
+    F = zeros(R, N, m)
+    Threads.@threads for p in 1:m
+        v = if side === :right
+            Q[:, p]
+        else
+            _, w = triangular_eigvec_balls(T, p)
+            conj.(Q) * mid.(w)
+        end
+        i = argmax(abs.(v))
+        F[1:n, p] = real.(v .* (conj(v[i]) / abs(v[i])))
+    end
+    return F
 end
 
 @doc raw"""
