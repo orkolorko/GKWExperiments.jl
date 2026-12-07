@@ -158,3 +158,14 @@ end
         @test BallArithmetic.mid(C) == BallArithmetic.mid(A) && BallArithmetic.rad(C) == BallArithmetic.rad(A)
     end
 end
+
+# The threaded products of the frame: M x and M^T x as the generic products give them.
+@testset "threaded_matvecs" begin
+    setprecision(BigFloat, 256) do
+        M = big.(randn(37, 37)) ./ 3
+        x = big.(randn(37))
+        Mmul, Madj = threaded_matvecs(M)
+        @test norm(Mmul(x) - M * x) <= 1e-70 && norm(Madj(x) - transpose(M) * x) <= 1e-70
+        @test eltype(Mmul(x)) == BigFloat
+    end
+end

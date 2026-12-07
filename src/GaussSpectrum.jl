@@ -32,7 +32,8 @@ import ..EigenspaceCertification: bigfloat_ball_to_float64_ball
 import ..InfiniteDimensionalLift: one_sided_resolvent_bound, resolvent_bridge_condition,
     certified_resolvent_bound
 
-export assemble_gkw_ball, refine_frame, far_block_bound, GKWDiscCertificate, certify_gkw_disc
+export assemble_gkw_ball, refine_frame, threaded_matvecs, far_block_bound, GKWDiscCertificate,
+    certify_gkw_disc
 
 """
     assemble_gkw_ball(K; extra_bits = K + 64, block = 64, load_block = nothing,
@@ -118,6 +119,26 @@ function refine_frame(A::BallMatrix, Q0::AbstractMatrix; steps::Integer)
         Q = Matrix(qr(Y).Q)[:, 1:size(Q, 2)]
     end
     return Q
+end
+
+"""
+    threaded_matvecs(M::AbstractMatrix{<:Real}) -> (Mmul, Madj)
+
+`Mmul(x) = M x` and `Madj(x) = M^T x` for a real matrix of generic element type (BigFloat), one
+entry of the result a task: `Mmul` reads the columns of a stored transpose, `Madj` those of `M`,
+so both run over contiguous columns. Floating point, for the frame (`two_sided_frame` with
+`T = BigFloat`); nothing certified is formed with them.
+"""
+function threaded_matvecs(M::AbstractMatrix{<:Real})
+    Mt = Matrix(transpose(M))
+    function prod(C, x)
+        y = Vector{promote_type(eltype(C), eltype(x))}(undef, size(C, 2))
+        Threads.@threads for i in axes(C, 2)
+            y[i] = dot(view(C, :, i), x)
+        end
+        return y
+    end
+    return x -> prod(Mt, x), x -> prod(M, x)
 end
 
 """

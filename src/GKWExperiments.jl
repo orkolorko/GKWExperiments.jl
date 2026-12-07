@@ -85,7 +85,7 @@ export projector_approximation_error_rigorous
 # The reverse Ritz route for the leading eigenvalues (CertifiedPseudospectra), in named stages
 include("GaussSpectrum.jl")
 using .GaussSpectrum
-export assemble_gkw_ball, refine_frame, far_block_bound, GKWDiscCertificate, certify_gkw_disc
+export assemble_gkw_ball, refine_frame, threaded_matvecs, far_block_bound, GKWDiscCertificate, certify_gkw_disc
 
 # Spectral coefficients and duals from one Schur pair, without reordering
 include("SpectralCoefficients.jl")

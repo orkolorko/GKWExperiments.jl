@@ -7,13 +7,16 @@
 # floating-point choices) and recomputes every certified quantity from them.
 #
 # Stages (package functions, see their docstrings):
-#   1. reduction at K_RED: assemble_gkw_ball, two_sided_frame (CertifiedPseudospectra, Float64),
-#      refine_frame (BigFloat), far_block_bound, certify_split;
-#   2. isolation: count_exterior on |z| = R (NEIG eigenvalues outside), then for each one a disc
+#   1. reduction at K_RED: assemble_gkw_ball; R between the NEIG-th and the next Ritz value of a
+#      BigFloat Arnoldi on the midpoint; the search for k_s of sec:depth (depth_search), each trial
+#      a BigFloat two_sided_frame on the midpoint (CertifiedPseudospectra), far_block_bound (one
+#      rigorous SVD), certify_split and count_exterior on |z| = R;
+#   2. isolation: NEIG eigenvalues outside |z| = R (from the search), then for each one a disc
 #      with a BigFloat centre holding exactly one eigenvalue of A_K, and the bridge to L
 #      (certify_gkw_disc, N(z) with beta_K), which gives M >= sup ||(z - L)^{-1}|| on it;
 #   3. tail: the resolvent of L on |z| = R, so that ||R_N(n)|| <= M_R R^(n+1) ||Q_N 1||;
-#   4. eigenvectors: a left frame by refine_frame on A_K^T, right and left eigenvectors from the
+#   4. eigenvectors: a left frame by two_sided_frame on A_K^T in BigFloat, at the k_s and R of the
+#      search; right and left eigenvectors from the
 #      two compressions, and residual_projector (the residual lemma) for P_j and lambda_j;
 #   5. the CertifiedRecords record, and the deposit files in schema gkw-certified/2.
 #
@@ -31,18 +34,8 @@ const K_RED      = parse(Int, get(ENV, "GKW_K_RED", "2048"))   # reduction
 const BITS_RED   = parse(Int, get(ENV, "GKW_BITS_RED", "1024"))
 const ASM_EXTRA  = K_RED + 64                                   # assembly precision: + these bits
 const NEIG       = parse(Int, get(ENV, "GKW_NEIG", "50"))      # eigenvalues certified
-const KS         = 20                                           # singular vectors per side
-const R_FRAME    = 1e-13                                        # Float64 eigendirections kept
-const STEPS      = parse(Int, get(ENV, "GKW_STEPS", "400"))    # BigFloat subspace iteration
+const LEIG       = 2NEIG + 20                                   # BigFloat Arnoldi steps
 const N_SPLIT    = 5000                                         # splitting of C_2 and beta_K
-# warm start: a directory holding the Schur pair gkw_schur_{Q,T}_K<WARM_K>.tsv.gz of the leading
-# block A_<WARM_K> (the Dataverse deposit); the right frame then starts from it
-# (schur_start_frame) and takes STEPS_WARM steps instead of STEPS, and so does the left frame when
-# GKW_WARM_LEFT=true. Otherwise the Float64 frames start the iteration, with STEPS steps.
-const WARM       = get(ENV, "GKW_WARM", "")
-const WARM_K     = parse(Int, get(ENV, "GKW_WARM_K", "1024"))
-const STEPS_WARM = parse(Int, get(ENV, "GKW_STEPS_WARM", "20"))
-const WARM_LEFT  = parse(Bool, get(ENV, "GKW_WARM_LEFT", "false"))
 const HOST = gethostname()
 const RUN = joinpath(homedir(), "ResearchData", "GKW_Data", "$SCRIPT.K$K_RED.$HOST")
 const CACHE = joinpath(RUN, "bulk")
@@ -52,7 +45,7 @@ const LOG = open(joinpath(RUN, "$SCRIPT.$HOST.log"), MODE === :scratch ? "w" : "
 say(args...) = (println(LOG, args...); println(args...); flush(LOG); flush(stdout))
 const T0 = time()
 header = run_header(GKWExperiments, "examples/$SCRIPT.jl"; mode = MODE, K_RED, BITS_RED,
-    ASM_EXTRA, NEIG, KS, R_FRAME, STEPS, N_SPLIT, WARM, WARM_K, STEPS_WARM, WARM_LEFT)
+    ASM_EXTRA, NEIG, LEIG, N_SPLIT)
 say(header)
 
 stage(name) = joinpath(CACHE, "$name.jls")
@@ -69,33 +62,6 @@ function cached(f, name; reuse = MODE === :continue)
     return v
 end
 up(x) = Float64(x, RoundUp)
-
-# the start of refine_frame: the Float64 frame Q0, or the warm start with as many columns, and the
-# number of steps; ||M X - X X*MX||_F of the start and of the result go to the log (a diagnostic)
-warm(side) = !isempty(WARM) && (side === :right || WARM_LEFT)
-function start_frame(Q0, side)
-    warm(side) || return Q0, STEPS
-    Qs, Ts = load_schur_pair(joinpath(WARM, "gkw_schur_Q_K$WARM_K.tsv.gz"),
-        joinpath(WARM, "gkw_schur_T_K$WARM_K.tsv.gz"), WARM_K + 1)
-    return schur_start_frame(Qs, Ts, size(Q0, 2), K_RED + 1; side), STEPS_WARM
-end
-function frame_residual(M, F)
-    X = Matrix(qr(Matrix{BigFloat}(F)).Q)[:, 1:size(F, 2)]
-    Y = similar(X)
-    Threads.@threads for j in axes(X, 2)
-        Y[:, j] = M * X[:, j]
-    end
-    return Float64(norm(Y - X * (X' * Y)))
-end
-function refine_logged(Ab, Q0, side)
-    S, steps = start_frame(Q0, side)
-    Am = BallArithmetic.mid(Ab)
-    say(@sprintf("# %s frame: start %s, %d columns, residual %.3e; %d steps", side,
-        warm(side) ? "warm K = $WARM_K" : "Float64", size(S, 2), frame_residual(Am, S), steps))
-    Q = refine_frame(Ab, S; steps)
-    say(@sprintf("# %s frame: residual after %d steps %.3e", side, steps, frame_residual(Am, Q)))
-    return Q
-end
 
 # ---------------------------------------------------------------------------- 1. reduction
 setprecision(ArbFloat, BITS_RED); setprecision(BigFloat, BITS_RED)
@@ -116,15 +82,60 @@ function save_block(k1, k2, B)
 end
 Ab = cached(() -> assemble_gkw_ball(K_RED; extra_bits = ASM_EXTRA, load_block, save_block),
     "assemble")
-Q = cached("frame"; reuse = MODE !== :scratch) do
-    A64 = Float64.(BallArithmetic.mid(Ab))
-    Q0, info = two_sided_frame(x -> A64 * x, x -> A64' * x, K_RED + 1, R_FRAME; ks = KS,
-        droptol = 1e-14)
-    say("# Float64 frame: $(info.neig) eigendirections, ks = $(info.ks), dim Q = $(info.dimQ)")
-    refine_logged(Ab, Q0, :right)
+const NN = K_RED + 1
+Amid = BallArithmetic.mid(Ab)
+Amul, Aadj = threaded_matvecs(Amid)
+
+# R: between the NEIG-th and the next Ritz value, by modulus, of LEIG BigFloat Arnoldi steps on the
+# midpoint (a floating-point choice; the count outside |z| = R is certified below)
+ritz = cached("ritz"; reuse = MODE !== :scratch) do
+    W, θ = eigendirections(Amul, NN, 0; L = LEIG, T = BigFloat)
+    (; W, θ)
 end
-gbar, abar = cached(() -> far_block_bound(Ab, Q), "farblock")
-sc = cached(() -> certify_split(LinOp(Ab), Q; far_bound = (gbar, abar)), "split")
+θs = sort(abs.(ritz.θ); rev = true)
+const R_EXT = Float64(sqrt(θs[NEIG] * θs[NEIG + 1]))
+say(@sprintf("# R = %.3e, between Ritz values %.3e and %.3e", R_EXT, Float64(θs[NEIG]),
+    Float64(θs[NEIG + 1])))
+
+# k0 = #{σ_i(A) ≥ R} from BigFloat Golub-Kahan-Lanczos, doubling its length until a Ritz singular
+# value falls below R
+k0 = cached("k0"; reuse = MODE !== :scratch) do
+    L = LEIG
+    while true
+        σ = last(gkl(Amul, Aadj, NN, L; T = BigFloat))
+        (minimum(σ) < R_EXT || L >= NN) && return count(>=(R_EXT), σ)
+        L = min(NN, 2L)
+    end
+end
+say("# k0 = #{σ_i >= R} = $k0")
+
+# the eigendirections of Definition def:Q, |θ| > R, from the Arnoldi above
+Wλ = let sel = findall(t -> abs(t) > R_EXT, ritz.θ)
+    W = ritz.W[:, vcat(sel, sel .+ length(ritz.θ))]   # eigendirections keeps Re and Im columns
+    W
+end
+function trial(ks)
+    Q = cached("frame_ks$ks"; reuse = MODE !== :scratch) do
+        Q, info = two_sided_frame(Amul, Aadj, NN, R_EXT; ks, keig = false, extra = Wλ,
+            T = BigFloat, droptol = 1e-14)
+        Q
+    end
+    c = cached("cert_ks$ks") do
+        gbar, abar = far_block_bound(Ab, Q)
+        gbar < R_EXT || return (; gbar, abar, sc = nothing, count = -1, ok = false, chk = nothing)
+        sc = certify_split(LinOp(Ab), Q; far_bound = (gbar, abar))
+        count, ok, chk = count_exterior(sc, R_EXT)
+        (; gbar, abar, sc, count, ok, chk)
+    end
+    say(@sprintf("# trial ks = %d: dim Q = %d, ||G22|| <= %.3e, count outside |z| = R: %d, ok = %s",
+        ks, size(Q, 2), c.gbar, c.count, c.ok))
+    return (; g_ok = c.gbar < R_EXT, cover_ok = c.ok, Q, c...)
+end
+const KSMAX = (NN ÷ 2 - NEIG) ÷ 2                  # dim Q about n/2 (rem:limits), as in effective_frame.jl
+KS, best, hist = depth_search(trial; k0, kmax = KSMAX)
+say("# depth search: ks = $KS, trials $(first.(hist))")
+KS >= 0 || error("the depth search reached the cap ks = $KSMAX")
+Q, sc = best.Q, best.sc
 eps_red = up(GKWExperiments._arb_to_float64_upper(compute_Δ(K_RED; N = N_SPLIT)))
 beta_red = up(GKWExperiments._arb_to_float64_upper(compute_beta_K(K_RED; N = N_SPLIT)))
 say(@sprintf("K = %d: ||G22|| <= %.3e, ||A|| <= %.6f, gamma1 <= %.3e, gamma2 <= %.3e, alpha <= %.3e",
@@ -137,9 +148,8 @@ model_eigs(G, M) = eigen(Matrix{Complex{BigFloat}}(BallArithmetic.mid(M)) \
 Er = model_eigs(sc.G, sc.M)
 ord = sortperm(abs.(Er.values); rev = true)
 λG = Er.values[ord]
-below = max(sc.gbar, length(λG) > NEIG ? Float64(abs(λG[NEIG + 1])) : 0.0)
-Rext = sqrt(Float64(abs(λG[NEIG])) * below)
-cnt_ext, ok_ext, chk_ext = cached(() -> count_exterior(sc, Rext), "exterior")
+Rext = R_EXT
+cnt_ext, ok_ext, chk_ext = best.count, best.ok, best.chk
 say(@sprintf("|z| = R = %.3e: %d eigenvalues of A_K outside, ok = %s", Rext, cnt_ext, ok_ext))
 (ok_ext && cnt_ext == NEIG) || error("the exterior count did not certify $NEIG eigenvalues")
 
@@ -170,11 +180,11 @@ say(@sprintf("tail: sup_{|z|=R} ||(z - L)^{-1}|| <= %.3e, R = %.3e", tail.M_tail
 
 # ---------------------------------------------------------------------------- 4. eigenvectors
 W = cached("left_frame"; reuse = MODE !== :scratch) do
-    At = BallMatrix(Matrix(transpose(BallArithmetic.mid(Ab))), Matrix(transpose(BallArithmetic.rad(Ab))))
-    A64 = Float64.(BallArithmetic.mid(At))
-    W0, info = two_sided_frame(x -> A64 * x, x -> A64' * x, K_RED + 1, R_FRAME; ks = KS,
+    # A_K is real, so A_K^T x = A_K^* x: the frame of A_K^T from the same two products, swapped
+    W, info = two_sided_frame(Aadj, Amul, NN, R_EXT; ks = KS, Leig = LEIG, T = BigFloat,
         droptol = 1e-14)
-    refine_logged(At, W0, :left)
+    say("# left frame: $(info.neig) eigendirections, ks = $(info.ks), dim = $(info.dimQ)")
+    W
 end
 pairs = cached("eigenpairs") do
     Am = BallArithmetic.mid(Ab)
