@@ -99,7 +99,23 @@ end
 
 # ---------------------------------------------------------------------------- 1. reduction
 setprecision(ArbFloat, BITS_RED); setprecision(BigFloat, BITS_RED)
-Ab = cached(() -> assemble_gkw_ball(K_RED; extra_bits = ASM_EXTRA), "assemble")
+# checkpoints of the assembly, one file per block of 64 columns; scratch starts them afresh
+const BLOCKS = joinpath(CACHE, "assemble_blocks.K$(K_RED).bits$(BITS_RED).extra$(ASM_EXTRA)")
+MODE === :scratch && rm(BLOCKS; recursive = true, force = true)
+mkpath(BLOCKS)
+blockfile(k1, k2) = joinpath(BLOCKS, "cols_$(k1)_$(k2).jls")
+function load_block(k1, k2)
+    isfile(blockfile(k1, k2)) || return nothing
+    say("# assemble: columns $k1:$k2 loaded")
+    return deserialize(blockfile(k1, k2))
+end
+function save_block(k1, k2, B)
+    serialize(blockfile(k1, k2) * ".tmp", B)
+    mv(blockfile(k1, k2) * ".tmp", blockfile(k1, k2); force = true)
+    say(@sprintf("# assemble: columns %d:%d saved, %.1f s", k1, k2, time() - T0))
+end
+Ab = cached(() -> assemble_gkw_ball(K_RED; extra_bits = ASM_EXTRA, load_block, save_block),
+    "assemble")
 Q = cached("frame"; reuse = MODE !== :scratch) do
     A64 = Float64.(BallArithmetic.mid(Ab))
     Q0, info = two_sided_frame(x -> A64 * x, x -> A64' * x, K_RED + 1, R_FRAME; ks = KS,

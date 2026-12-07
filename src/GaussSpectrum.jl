@@ -27,7 +27,7 @@ using ArbNumerics
 using BallArithmetic
 using CertifiedPseudospectra
 
-import ..GKWDiscretization: gkw_matrix_direct_fast
+import ..GKWDiscretization: gkw_matrix_direct_fast, gkw_direct_tables, gkw_direct_column!
 import ..EigenspaceCertification: bigfloat_ball_to_float64_ball
 import ..InfiniteDimensionalLift: one_sided_resolvent_bound, resolvent_bridge_condition,
     certified_resolvent_bound
@@ -35,7 +35,8 @@ import ..InfiniteDimensionalLift: one_sided_resolvent_bound, resolvent_bridge_co
 export assemble_gkw_ball, refine_frame, far_block_bound, GKWDiscCertificate, certify_gkw_disc
 
 """
-    assemble_gkw_ball(K; extra_bits = K + 64) -> BallMatrix{BigFloat}
+    assemble_gkw_ball(K; extra_bits = K + 64, block = 64, load_block = nothing,
+                      save_block = nothing) -> BallMatrix{BigFloat}
 
 The ``(K+1)\\times(K+1)`` matrix ``A_K`` of the GKW operator at ``s = 1`` in the basis
 ``(w-1)^j`` of ``H^2(D_1)``, an orthonormal basis, so that the spectral norm of a matrix is the
@@ -51,12 +52,44 @@ in column 1024 and ``5 \\cdot 10^{299}`` in column 2049; at ``1024 + 256 + 64`` 
 balls are read into BigFloat at their own precision, where the conversion is exact, and then
 rounded to the current BigFloat precision with the rounding error added to the radii
 (`BallArithmetic._convert_to_precision`).
+
+Checkpoints: when `load_block` or `save_block` is given, the columns are assembled in blocks of
+`block` (0-based columns `k1:k2`). `load_block(k1, k2)` returns the finished block as a
+`BallMatrix{BigFloat}` or `nothing`; a block it does not return is assembled and passed to
+`save_block(k1, k2, B)`. Each block is converted exactly as the whole matrix is, so the result is
+the same entry for entry.
 """
-function assemble_gkw_ball(K::Integer; extra_bits::Integer = K + 64)
+function assemble_gkw_ball(K::Integer; extra_bits::Integer = K + 64, block::Integer = 64,
+        load_block = nothing, save_block = nothing)
     P = ArbNumerics.workingprecision(ArbFloat) + extra_bits
-    M = gkw_matrix_direct_fast(ArbComplex{P}(1.0, 0.0); K = K, threaded = true)
-    # at s = 1 the entries are real: a disc of centre c and radius r around a real number contains
-    # it in the interval Re c ± r, so the real parts with the same radii enclose the matrix
+    s = ArbComplex{P}(1.0, 0.0)
+    if load_block === nothing && save_block === nothing
+        return _arb_to_working_balls(gkw_matrix_direct_fast(s; K = K, threaded = true), P)
+    end
+    ζtab, R = gkw_direct_tables(s; K = K)
+    n = K + 1
+    parts = BallMatrix{BigFloat}[]
+    for k1 in 0:block:K
+        k2 = min(k1 + block - 1, K)
+        B = load_block === nothing ? nothing : load_block(k1, k2)
+        if B === nothing
+            M = Matrix{ArbComplex{P}}(undef, n, k2 - k1 + 1)
+            Threads.@threads for k in k1:k2
+                gkw_direct_column!(M, k, K, R, ζtab; col = k - k1 + 1)
+            end
+            B = _arb_to_working_balls(M, P)
+            save_block === nothing || save_block(k1, k2, B)
+        end
+        push!(parts, B)
+    end
+    return BallMatrix(reduce(hcat, mid.(parts)), reduce(hcat, rad.(parts)))
+end
+
+# Arb balls at precision P to real BigFloat balls at the current BigFloat precision: read at
+# P + 64 bits (exact), real parts with the same radii (the entries are real at s = 1, and a disc
+# of centre c and radius r around a real number contains it in Re c ± r), then rounded with the
+# rounding error added to the radii.
+function _arb_to_working_balls(M::AbstractMatrix, P::Integer)
     Mb = setprecision(BigFloat, P + 64) do
         B = BallMatrix(BigFloat, M)
         BallMatrix(real.(mid(B)), rad(B))

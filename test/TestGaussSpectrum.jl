@@ -137,3 +137,24 @@ end
                   BallArithmetic.rad(A) .+ BallArithmetic.rad(A0))
     end
 end
+
+# Checkpointed assembly: blocks of columns give the same balls as the whole matrix, and a run
+# that finds some blocks saved assembles only the others.
+@testset "assemble_gkw_ball checkpoints" begin
+    setprecision(ArbFloat, 256)
+    setprecision(BigFloat, 256) do
+        K = 40
+        A = assemble_gkw_ball(K)
+        store = Dict{Tuple{Int,Int},Any}()
+        saved = Tuple{Int,Int}[]
+        save = (k1, k2, B) -> (store[(k1, k2)] = B; push!(saved, (k1, k2)))
+        load = (k1, k2) -> get(store, (k1, k2), nothing)
+        B = assemble_gkw_ball(K; block = 16, load_block = load, save_block = save)
+        @test saved == [(0, 15), (16, 31), (32, 40)]
+        @test BallArithmetic.mid(B) == BallArithmetic.mid(A) && BallArithmetic.rad(B) == BallArithmetic.rad(A)
+        delete!(store, (16, 31)); empty!(saved)
+        C = assemble_gkw_ball(K; block = 16, load_block = load, save_block = save)
+        @test saved == [(16, 31)]
+        @test BallArithmetic.mid(C) == BallArithmetic.mid(A) && BallArithmetic.rad(C) == BallArithmetic.rad(A)
+    end
+end
