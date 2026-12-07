@@ -40,8 +40,8 @@ export ArbComplex, mid
 
 # Zeta functions (GKW-specific wrappers around libarb)
 include("ArbZeta.jl")
-using .ArbZeta: dirichlet_zeta, hurwitz_zeta
-export dirichlet_zeta, hurwitz_zeta
+using .ArbZeta: dirichlet_zeta, hurwitz_zeta, hurwitz_zeta_2
+export dirichlet_zeta, hurwitz_zeta, hurwitz_zeta_2
 
 # GKW operator norm bounds and H² whitening
 include("Constants.jl")

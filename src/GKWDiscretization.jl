@@ -3,7 +3,7 @@ module GKWDiscretization
 using ArbNumerics
 # We assume ArbZeta (with hurwitz_zeta) is in the parent package:
 # include("ArbZeta.jl") is done elsewhere; here we import its symbol.
-import ..ArbZeta: hurwitz_zeta
+import ..ArbZeta: hurwitz_zeta, hurwitz_zeta_2
 
 export zeta_shift_table_on_circle, values_Ls_fk_from_table!,
        coeffs_from_boundary, build_Ls_matrix_arb, gkw_matrix_direct,
@@ -150,9 +150,8 @@ function gkw_matrix_direct(s::ArbComplex{P}; K::Int=20, prec::Int=P) where {P}
 
     # Cache ζ(2s + t, 2) for all t = 0..2K
     ζtab = Vector{ArbComplex{P}}(undef, 2K + 1)
-    two = ArbComplex{P}(2)
     for t in 0:2K
-        ζtab[t+1] = hurwitz_zeta(2*s + ArbComplex{P}(t), two; prec=prec)
+        ζtab[t+1] = hurwitz_zeta_2(2*s + ArbComplex{P}(t); prec=prec)
     end
 
     # Precompute factorials in Arb to avoid repeated conversions
@@ -206,10 +205,9 @@ function gkw_matrix_direct_fast(s::ArbComplex{P}; K::Int=20, prec::Int=P,
 
     # Step 1: Cache ζ(2s + t, 2) for all t = 0..2K  [O(K) Hurwitz zeta calls]
     ζtab = Vector{ArbComplex{P}}(undef, 2K + 1)
-    two = ArbComplex{P}(2)
-    @info "  gkw_matrix_direct_fast: computing $(2K+1) Hurwitz zeta values..."
+    @info "  gkw_matrix_direct_fast: computing $(2K+1) Hurwitz zeta values (zeta(s) - 1)..."
     for t in 0:2K
-        ζtab[t+1] = hurwitz_zeta(2*s + ArbComplex{P}(t), two; prec=prec)
+        ζtab[t+1] = hurwitz_zeta_2(2*s + ArbComplex{P}(t); prec=prec)
     end
 
     # Step 2: Precompute Pochhammer/factorial table at higher precision  [O(K²) mults]
