@@ -24,7 +24,7 @@
 # Output: ~/ResearchData/GKW_Data/<script>.K<K_RED>.N<NEIG>.<host>/, with data/, a README and the log.
 
 using GKWExperiments, ArbNumerics, BallArithmetic, CertifiedPseudospectra, CertifiedRecords
-using LinearAlgebra, GenericLinearAlgebra, GenericSchur, Printf, Serialization, Dates
+using LinearAlgebra, GenericLinearAlgebra, GenericSchur, Printf, Serialization, Dates, Distributed
 
 const SCRIPT = splitext(basename(@__FILE__))[1]
 const MODE = Symbol(get(ARGS, 1, "scratch"))
@@ -38,6 +38,10 @@ const NEIG       = parse(Int, get(ENV, "GKW_NEIG", "50"))      # eigenvalues cer
 const LEIG       = 2NEIG + 20                                   # BigFloat Arnoldi steps
 const N_SPLIT    = 5000                                         # splitting of C_2 and beta_K
 const HOST = gethostname()
+# the circle samples on other machines: GKW_WORKERS = "ibis:28 albatross:28" adds that many Julia
+# processes on each host over ssh, from the clone of this repository at the same path and Julia 1.12;
+# empty (default) evaluates them on the local threads
+const WORKERS = String.(split(get(ENV, "GKW_WORKERS", "")))
 # one directory per (K, NEIG): the stages after the assembly depend on NEIG through R
 const RUN = joinpath(homedir(), "ResearchData", "GKW_Data", "$SCRIPT.K$K_RED.N$NEIG.$HOST")
 const CACHE = joinpath(RUN, "bulk")
@@ -47,8 +51,25 @@ const LOG = open(joinpath(RUN, "$SCRIPT.$HOST.log"), MODE === :scratch ? "w" : "
 say(args...) = (println(LOG, args...); println(args...); flush(LOG); flush(stdout))
 const T0 = time()
 header = run_header(GKWExperiments, "examples/$SCRIPT.jl"; mode = MODE, K_RED, BITS_RED,
-    ASM_EXTRA, NEIG, LEIG, N_SPLIT)
+    ASM_EXTRA, NEIG, LEIG, N_SPLIT, WORKERS = join(WORKERS, " "))
 say(header)
+
+if isempty(WORKERS)
+    circle_kw(sc) = (;)
+else
+    const PROJECT = dirname(@__DIR__)
+    for w in WORKERS
+        h, n = split(w, ":")
+        addprocs([(String(h), parse(Int, n))]; tunnel = true, dir = PROJECT,
+            exename = joinpath(homedir(), ".juliaup", "bin", "julia"),
+            exeflags = `+1.12 --project=$PROJECT --threads=1`)
+    end
+    @everywhere using CertifiedPseudospectra
+    const POOL = WorkerPool(workers())
+    hosts = [remotecall_fetch(gethostname, p) for p in workers()]
+    say("# circle samples on ", join(["$h x $(count(==(h), hosts))" for h in unique(hosts)], ", "))
+    circle_kw(sc) = (; evaluate = distributed_sigma11(POOL, sc))
+end
 
 stage(name) = joinpath(CACHE, "$name.jls")
 function cached(f, name; reuse = MODE === :continue)
@@ -130,7 +151,7 @@ function trial(ks)
         # the counts from the diagonal of a Schur pair of the compression (SchurCount), carried to
         # A_K by the SVD floor on each circle
         sc = certify_split(LinOp(Ab), Q; far_bound = (gbar, abar), compression = :schur)
-        count, ok, chk = count_exterior(sc, R_EXT)
+        count, ok, chk = count_exterior(sc, R_EXT; circle_kw(sc)...)
         (; gbar, abar, sc, count, ok, chk)
     end
     say(@sprintf("# trial ks = %d: dim Q = %d, ||G22|| <= %.3e, count outside |z| = R: %d, ok = %s",
@@ -159,13 +180,15 @@ cnt_ext, ok_ext, chk_ext = best.count, best.ok, best.chk
 say(@sprintf("|z| = R = %.3e: %d eigenvalues of A_K outside, ok = %s", Rext, cnt_ext, ok_ext))
 (ok_ext && cnt_ext == NEIG) || error("the exterior count did not certify $NEIG eigenvalues")
 
+const CKW = circle_kw(sc)
 discs = cached("discs") do
     out = []
     for j in 1:NEIG
         λ = λG[j]
         dmin = minimum(abs(λ - λG[i]) for i in 1:NEIG if i != j; init = BigFloat(Inf))
         r = min(dmin, abs(λ) - Rext) * BigFloat(0.45)
-        d = certify_gkw_disc(sc, Complex{BigFloat}(λ), r; eps_K = eps_red, B_norm = beta_red)
+        d = certify_gkw_disc(sc, Complex{BigFloat}(λ), r; eps_K = eps_red, B_norm = beta_red,
+            CKW...)
         (d.count_ok && d.count_AK == 1 && d.bridge_ok) || error("isolation failed for j = $j")
         say(@sprintf("  j = %2d: λ ≈ %+.16e, r = %.3e, α = %.2e, M_L = %.3e", j,
             Float64(real(λ)), Float64(r), d.alpha, d.resolvent_L))
