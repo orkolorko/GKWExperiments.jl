@@ -21,7 +21,7 @@
 #      two compressions, and residual_projector (the residual lemma) for P_j and lambda_j;
 #   5. the CertifiedRecords record, and the deposit files in schema gkw-certified/2.
 #
-# Output: ~/ResearchData/GKW_Data/<script>.<host>/, with data/, a README and the log.
+# Output: ~/ResearchData/GKW_Data/<script>.K<K_RED>.N<NEIG>.<host>/, with data/, a README and the log.
 
 using GKWExperiments, ArbNumerics, BallArithmetic, CertifiedPseudospectra, CertifiedRecords
 using LinearAlgebra, GenericLinearAlgebra, GenericSchur, Printf, Serialization, Dates
@@ -38,7 +38,8 @@ const NEIG       = parse(Int, get(ENV, "GKW_NEIG", "50"))      # eigenvalues cer
 const LEIG       = 2NEIG + 20                                   # BigFloat Arnoldi steps
 const N_SPLIT    = 5000                                         # splitting of C_2 and beta_K
 const HOST = gethostname()
-const RUN = joinpath(homedir(), "ResearchData", "GKW_Data", "$SCRIPT.K$K_RED.$HOST")
+# one directory per (K, NEIG): the stages after the assembly depend on NEIG through R
+const RUN = joinpath(homedir(), "ResearchData", "GKW_Data", "$SCRIPT.K$K_RED.N$NEIG.$HOST")
 const CACHE = joinpath(RUN, "bulk")
 mkpath(joinpath(RUN, "data")); mkpath(CACHE)
 
