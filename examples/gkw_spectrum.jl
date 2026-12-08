@@ -338,8 +338,8 @@ open(joinpath(dd, "gkw_tail.$SCRIPT$TAG.$HOST.tsv"), "w") do io
     end
 end
 
-# the sup-norm errors and the values of F_n^(j0); value_rad encloses D_n^(j0)(x), including the
-# sup-norm error and the rounding of value_mid to the 20 digits written
+# the sup-norm errors and the values of F_n^(j0); value_mid is written in full (BITS_RED bits), and
+# value_rad, the radius of the ball plus the sup-norm error, encloses D_n^(j0)(x)
 open(joinpath(dd, "gkw_Fn_error.$SCRIPT$TAG.$HOST.tsv"), "w") do io
     foreach(l -> println(io, "# ", l), stamp)
     println(io, "# D_n^(j0)(x) = int_0^x (L^n 1 - sum_{j<j0} lambda_j^n P_j 1); j0 = 1: G_n, j0 = 2: G_n - log2(1+x)")
@@ -356,12 +356,8 @@ open(joinpath(dd, "gkw_Fn_values.$SCRIPT$TAG.$HOST.tsv"), "w") do io
     println(io, join(["n", "j0", "x", "value_mid", "value_rad"], '\t'))
     for n in NS, j0 in J0S, (i, x) in enumerate(XS)
         b = FNVAL[(n, j0)][i]
-        c = real(BallArithmetic.mid(b))
-        s20 = @sprintf("%.20e", c)
-        r = setrounding(BigFloat, RoundUp) do
-            BallArithmetic.rad(b) + FNERR[(n, j0)][1] + abs(parse(BigFloat, s20) - c)
-        end
-        println(io, join([n, j0, string(Float64(x)), s20, fmtrad(r)], '\t'))
+        r = setrounding(() -> BallArithmetic.rad(b) + FNERR[(n, j0)][1], BigFloat, RoundUp)
+        println(io, join([n, j0, string(Float64(x)), fmtmid(BallArithmetic.mid(b)), fmtrad(r)], '\t'))
     end
 end
 
