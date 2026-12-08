@@ -39,7 +39,8 @@ const LEIG       = 2NEIG + 20                                   # BigFloat Arnol
 const N_SPLIT    = 5000                                         # splitting of C_2 and beta_K
 const HOST = gethostname()
 # the circle samples on other machines: GKW_WORKERS = "ibis:28 albatross:28" adds that many Julia
-# processes on each host over ssh, from the clone of this repository at the same path and Julia 1.12;
+# processes on each host over ssh, from the clone of this repository at the same path, with the
+# system Julia 1.12 that wtools' julia-sync keeps at /usr/local/bin/julia-1.12;
 # empty (default) evaluates them on the local threads
 const WORKERS = String.(split(get(ENV, "GKW_WORKERS", "")))
 # one directory per (K, NEIG): the stages after the assembly depend on NEIG through R
@@ -61,8 +62,8 @@ else
     for w in WORKERS
         h, n = split(w, ":")
         addprocs([(String(h), parse(Int, n))]; tunnel = true, dir = PROJECT,
-            exename = joinpath(homedir(), ".juliaup", "bin", "julia"),
-            exeflags = `+1.12 --project=$PROJECT --threads=1`)
+            exename = "/usr/local/bin/julia-1.12",
+            exeflags = `--project=$PROJECT --threads=1 --startup-file=no`)
     end
     @everywhere using CertifiedPseudospectra
     const POOL = WorkerPool(workers())
