@@ -1,6 +1,8 @@
 [deps]
 ArbNumerics = "7e558dbc-694d-5a72-987c-6f4ebed21442"
 BallArithmetic = "77e4f72b-b5a4-4fb0-ac2a-dcc32095a072"
+CertifiedPseudospectra = "63762aec-5db2-4bf6-a1b0-d46a1c2dd8e0"
 Distributed = "8ba89e20-285c-5b6f-9357-94700520ee1b"
+GenericLinearAlgebra = "14197337-ba66-59df-a3e3-ca00e7dcff7a"
 LinearAlgebra = "37e2e46d-f89d-539d-b4ee-838fcccc9c8e"
 Test = "8dfed614-e22c-5e08-85e1-65c5234f0b40"

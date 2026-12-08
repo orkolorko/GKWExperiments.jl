@@ -320,5 +320,6 @@ open_record(rec, header * @sprintf("# wall clock %.1f s\n", time() - T0), SUMMAR
     dataverse_safe = false)
 foreach(r -> append_record(rec, r), rows)
 say("record: $rec")
+say("environment: ", save_environment(rec))   # the Manifest of this run, beside the record
 say(@sprintf("# wall clock %.1f s", time() - T0))
 close(LOG)

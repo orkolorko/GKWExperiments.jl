@@ -1,3 +1,5 @@
+using ArbNumerics
+
 setprecision(256)
 
 @testset "ArbZeta: basic correctness" begin
