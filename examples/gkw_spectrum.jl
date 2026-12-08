@@ -15,7 +15,8 @@
 #   2. isolation: NEIG eigenvalues outside |z| = R (from the search), then for each one a disc
 #      with a BigFloat centre holding exactly one eigenvalue of A_K, and the bridge to L
 #      (certify_gkw_disc, N(z) with beta_K), which gives M >= sup ||(z - L)^{-1}|| on it;
-#   3. tail: the resolvent of L on |z| = R, so that ||R_N(n)|| <= M_R R^(n+1) ||Q_N 1||;
+#   3. tail: the resolvent of L on |z| = R, so that ||R_N(n)|| <= M_R R^(n+1) ||Q_N 1||, and
+#      M_A >= sup ||(z - A_K)^{-1}|| on |z| = R, the resolvent of the matrix alone;
 #   4. eigenvectors: a left frame by two_sided_frame on A_K^T in BigFloat, at the k_s and R of the
 #      search; right and left eigenvectors from the
 #      two compressions, and residual_projector (the residual lemma) for P_j and lambda_j;
@@ -51,6 +52,8 @@ mkpath(joinpath(RUN, "data")); mkpath(CACHE)
 const LOG = open(joinpath(RUN, "$SCRIPT.$HOST.log"), MODE === :scratch ? "w" : "a")
 say(args...) = (println(LOG, args...); println(args...); flush(LOG); flush(stdout))
 const T0 = time()
+# the commit the run starts from; the data files are written hours later, when HEAD may have moved
+const COMMIT = readchomp(`git -C $(pkgdir(GKWExperiments)) rev-parse HEAD`)
 header = run_header(GKWExperiments, "examples/$SCRIPT.jl"; mode = MODE, K_RED, BITS_RED,
     ASM_EXTRA, NEIG, LEIG, N_SPLIT, WORKERS = join(WORKERS, " "))
 say(header)
@@ -207,6 +210,10 @@ tail = cached("tail") do
     (; rho = Rext, M_tail = M_R)
 end
 say(@sprintf("tail: sup_{|z|=R} ||(z - L)^{-1}|| <= %.3e, R = %.3e", tail.M_tail, tail.rho))
+# M_A >= sup_{|z|=R} ||(zI - A_K)^{-1}||, the resolvent of the matrix alone on the circle of the
+# exterior count: 1 / (the certified floor of sigma_min(A_K - z) on the whole circle), rounded up
+const M_A = up(1 / big(chk_ext.floor))
+say(@sprintf("tail: sup_{|z|=R} ||(z - A_K)^{-1}|| <= %.3e (M_A)", M_A))
 
 # ---------------------------------------------------------------------------- 4. eigenvectors
 W = cached("left_frame"; reuse = MODE !== :scratch) do
@@ -247,7 +254,7 @@ function normalise(rp)
 end
 eigdata = [normalise(rp) for rp in pairs]
 stamp = ["schema: gkw-certified/2", "K = $K_RED", "precision_bits = $BITS_RED",
-    "GKWExperiments $(readchomp(`git -C $(pkgdir(GKWExperiments)) rev-parse HEAD`))",
+    "GKWExperiments $COMMIT",
     "date $(now())", "host $HOST", "driver examples/$SCRIPT.jl"]
 fmtmid(x) = string(BigFloat(real(x)))
 fmtrad(x) = @sprintf("%.6e", Float64(x, RoundUp))
@@ -296,7 +303,7 @@ end
 open(joinpath(dd, "gkw_tail.$SCRIPT.$HOST.tsv"), "w") do io
     foreach(l -> println(io, "# ", l), stamp)
     println(io, "key\tvalue")
-    for (k, v) in (("N", NEIG), ("rho", fmtrad(tail.rho)), ("M_tail", fmtrad(tail.M_tail)),
+    for (k, v) in (("N", NEIG), ("rho", fmtrad(tail.rho)), ("M_tail", fmtrad(tail.M_tail)), ("M_A", fmtrad(M_A)),
             ("Q1_norm", fmtrad(Q1)), ("Q_norm", fmtrad(Qn)), ("K", K_RED),
             ("precision_bits", BITS_RED), ("eps_K", fmtrad(eps_red)))
         println(io, k, '\t', v)
@@ -308,7 +315,8 @@ push!(rows, summary_row("K_red", "exact", K_RED), summary_row("eps_K_red", "uppe
     summary_row("beta_K_red", "upper", beta_red), summary_row("gbar", "upper", sc.gbar),
     summary_row("gamma1", "upper", sc.γ1), summary_row("gamma2", "upper", sc.γ2),
     summary_row("R_exterior", "exact", Rext), summary_row("count_outside_R", "count", cnt_ext),
-    summary_row("M_tail", "upper", tail.M_tail))
+    summary_row("M_tail", "upper", tail.M_tail),
+    summary_row("M_A", "upper", M_A))
 for (j, rp) in enumerate(pairs)
     push!(rows, summary_row("lambda_$(j)_mid", "exact", real(BigFloat(real(rp.lambda)))),
         summary_row("lambda_$(j)_rad", "upper", rp.lambda_err),
