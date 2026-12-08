@@ -20,7 +20,16 @@
 #   4. eigenvectors: a left frame by two_sided_frame on A_K^T in BigFloat, at the k_s and R of the
 #      search; right and left eigenvectors from the
 #      two compressions, and residual_projector (the residual lemma) for P_j and lambda_j;
-#   5. the CertifiedRecords record, and the deposit files in schema gkw-certified/2.
+#   5. the distribution functions G_n(x) = int_0^x L^n 1 (GaussKuzmin): the expansion
+#      F_n^(j0)(x) = int_0^x sum_{j >= j0} lambda_j^n P_j 1 at x = 0, 1/128, ..., 1 in ball
+#      arithmetic, and the certified bound on its error in the sup norm on [0, 1], from the tail
+#      (prop:tail-one-space, with M_A) and the error of each computed lambda_j and P_j;
+#   6. the CertifiedRecords record, and the deposit files in schema gkw-certified/2.
+#
+# A run in mode `continue` or `recertify` writes its files with the mode in the name
+# (gkw_tail.gkw_spectrum.continue.<host>.tsv, ...), so that the files of the run from scratch
+# are kept; the eigenvector and dual deposits are not written again when those of the run from
+# scratch are present.
 #
 # Output: ~/ResearchData/GKW_Data/<script>.K<K_RED>.N<NEIG>.<host>/, with data/, a README and the log.
 
@@ -52,6 +61,7 @@ mkpath(joinpath(RUN, "data")); mkpath(CACHE)
 const LOG = open(joinpath(RUN, "$SCRIPT.$HOST.log"), MODE === :scratch ? "w" : "a")
 say(args...) = (println(LOG, args...); println(args...); flush(LOG); flush(stdout))
 const T0 = time()
+const TAG = MODE === :scratch ? "" : ".$MODE"   # in the names of the files this run writes
 # the commit the run starts from; the data files are written hours later, when HEAD may have moved
 const COMMIT = readchomp(`git -C $(pkgdir(GKWExperiments)) rev-parse HEAD`)
 header = run_header(GKWExperiments, "examples/$SCRIPT.jl"; mode = MODE, K_RED, BITS_RED,
@@ -243,7 +253,25 @@ pairs = cached("eigenpairs") do
     out
 end
 
-# ---------------------------------------------------------------------------- 5. output
+# ---------------------------------------------------------------------------- 5. G_n
+# the n and j0 of the records, and the points x (exact in binary)
+const NS = vcat(0:10, [15, 20, 30, 50])
+const J0S = 1:6
+const XS = [BigFloat(i) / 128 for i in 0:128]
+GK = gauss_kuzmin_expansion(pairs; rho = Rext, M_A = M_A, beta_K = beta_red, eps_K = eps_red)
+say(@sprintf("G_n: ||Q_N 1|| <= %.3e, eta_N <= min(%.3e, %.3e) (items 1, 2), alpha_rho <= %.3e",
+    up(GK.Q1), up(GK.eta1), up(GK.eta2), up(GK.alpha)))
+FNERR = Dict((n, j0) => fn_sup_error(GK, n, j0) for n in NS, j0 in J0S)
+say("G_n: sup_x |D_n^(j0) - F_n^(j0)| <=  (j0 = 1: G_n; j0 = 2: G_n - log2(1 + x))")
+for n in NS
+    say(@sprintf("  n = %2d: j0 = 1: %.3e, j0 = 2: %.3e  (tail %.3e)", n, up(FNERR[(n, 1)][1]),
+        up(FNERR[(n, 2)][1]), up(FNERR[(n, 1)][2])))
+end
+t_fn = time()
+FNVAL = fn_values(GK, NS, J0S, XS)
+say(@sprintf("# G_n values: %.1f s", time() - t_fn))
+
+# ---------------------------------------------------------------------------- 6. output
 # normalisation of the schema: v̂ unit with v̂(1) > 0, û(v̂) = 1, so v̂ ⊗ û = x̂ ŵ*
 function normalise(rp)
     xm = BallArithmetic.mid.(rp.x); wm = BallArithmetic.mid.(rp.w)
@@ -259,7 +287,7 @@ stamp = ["schema: gkw-certified/2", "K = $K_RED", "precision_bits = $BITS_RED",
 fmtmid(x) = string(BigFloat(real(x)))
 fmtrad(x) = @sprintf("%.6e", Float64(x, RoundUp))
 dd = joinpath(RUN, "data")
-open(joinpath(dd, "gkw_spectral_data.$SCRIPT.$HOST.tsv"), "w") do io
+open(joinpath(dd, "gkw_spectral_data.$SCRIPT$TAG.$HOST.tsv"), "w") do io
     foreach(l -> println(io, "# ", l), stamp)
     println(io, "# _finite columns are not computed by this driver (NaN)")
     println(io, join(["j", "lambda_mid", "lambda_rad", "circle_center", "circle_radius", "eps_K",
@@ -280,7 +308,11 @@ open(joinpath(dd, "gkw_spectral_data.$SCRIPT.$HOST.tsv"), "w") do io
     end
 end
 for (name, vec) in (("gkw_eigenvectors", e -> e[1]), ("gkw_duals", e -> conj.(e[2])))
-    open(joinpath(dd, "$name.$SCRIPT.$HOST.tsv"), "w") do io
+    if !isempty(TAG) && isfile(joinpath(dd, "$name.$SCRIPT.$HOST.tsv"))
+        say("# $name: the deposit of the run from scratch is kept, not written again")
+        continue
+    end
+    open(joinpath(dd, "$name.$SCRIPT$TAG.$HOST.tsv"), "w") do io
         foreach(l -> println(io, "# ", l), stamp)
         println(io, "j\tk\tvalue")
         for (j, e) in enumerate(eigdata), (k, c) in enumerate(vec(e))
@@ -288,25 +320,48 @@ for (name, vec) in (("gkw_eigenvectors", e -> e[1]), ("gkw_duals", e -> conj.(e[
         end
     end
 end
-# tail: ||R_N(n) f|| <= rho^(n+1) M_tail ||Q_N f||, Q_N = I − Σ P_j
-Pe = sum(rp.proj_err for rp in pairs)
-Q1 = setrounding(BigFloat, RoundUp) do
-    r1 = zeros(Complex{BigFloat}, K_RED + 1); r1[1] = 1
-    for (v, u) in eigdata
-        r1 .-= v .* conj(u[1])
-    end
-    sqrt(sum(abs2, r1)) + Pe
-end
+# ||Q_N 1|| from the balls of x̂_j and ŵ_j (gauss_kuzmin_expansion); ||Q_N|| <= 1 + Σ ||x̂_j|| ||ŵ_j||
+# + Σ ||P_j − x̂_j ŵ_j*||, where ŵ_j includes its part on Ran(I − Π_K) (rp.nw)
+Q1 = GK.Q1
 Qn = setrounding(BigFloat, RoundUp) do
-    1 + sum(sqrt(sum(abs2, v)) * sqrt(sum(abs2, u)) for (v, u) in eigdata) + Pe
+    1 + sum(rp.nx * rp.nw for rp in pairs) + sum(rp.proj_err for rp in pairs)
 end
-open(joinpath(dd, "gkw_tail.$SCRIPT.$HOST.tsv"), "w") do io
+open(joinpath(dd, "gkw_tail.$SCRIPT$TAG.$HOST.tsv"), "w") do io
     foreach(l -> println(io, "# ", l), stamp)
     println(io, "key\tvalue")
     for (k, v) in (("N", NEIG), ("rho", fmtrad(tail.rho)), ("M_tail", fmtrad(tail.M_tail)), ("M_A", fmtrad(M_A)),
             ("Q1_norm", fmtrad(Q1)), ("Q_norm", fmtrad(Qn)), ("K", K_RED),
-            ("precision_bits", BITS_RED), ("eps_K", fmtrad(eps_red)))
+            ("precision_bits", BITS_RED), ("eps_K", fmtrad(eps_red)), ("beta_K", fmtrad(beta_red)),
+            ("alpha_rho", fmtrad(GK.alpha)), ("eta_N_item1", fmtrad(GK.eta1)),
+            ("eta_N_item2", fmtrad(GK.eta2)))
         println(io, k, '\t', v)
+    end
+end
+
+# the sup-norm errors and the values of F_n^(j0); value_rad encloses D_n^(j0)(x), including the
+# sup-norm error and the rounding of value_mid to the 20 digits written
+open(joinpath(dd, "gkw_Fn_error.$SCRIPT$TAG.$HOST.tsv"), "w") do io
+    foreach(l -> println(io, "# ", l), stamp)
+    println(io, "# D_n^(j0)(x) = int_0^x (L^n 1 - sum_{j<j0} lambda_j^n P_j 1); j0 = 1: G_n, j0 = 2: G_n - log2(1+x)")
+    println(io, "# sup_x |D_n^(j0) - F_n^(j0)| <= err_total = err_tail + err_modes")
+    println(io, join(["n", "j0", "err_total", "err_tail", "err_modes"], '\t'))
+    for n in NS, j0 in J0S
+        e = FNERR[(n, j0)]
+        println(io, join([n, j0, fmtrad(e[1]), fmtrad(e[2]), fmtrad(e[3])], '\t'))
+    end
+end
+open(joinpath(dd, "gkw_Fn_values.$SCRIPT$TAG.$HOST.tsv"), "w") do io
+    foreach(l -> println(io, "# ", l), stamp)
+    println(io, "# |D_n^(j0)(x) - value_mid| <= value_rad")
+    println(io, join(["n", "j0", "x", "value_mid", "value_rad"], '\t'))
+    for n in NS, j0 in J0S, (i, x) in enumerate(XS)
+        b = FNVAL[(n, j0)][i]
+        c = real(BallArithmetic.mid(b))
+        s20 = @sprintf("%.20e", c)
+        r = setrounding(BigFloat, RoundUp) do
+            BallArithmetic.rad(b) + FNERR[(n, j0)][1] + abs(parse(BigFloat, s20) - c)
+        end
+        println(io, join([n, j0, string(Float64(x)), s20, fmtrad(r)], '\t'))
     end
 end
 
@@ -316,13 +371,18 @@ push!(rows, summary_row("K_red", "exact", K_RED), summary_row("eps_K_red", "uppe
     summary_row("gamma1", "upper", sc.γ1), summary_row("gamma2", "upper", sc.γ2),
     summary_row("R_exterior", "exact", Rext), summary_row("count_outside_R", "count", cnt_ext),
     summary_row("M_tail", "upper", tail.M_tail),
-    summary_row("M_A", "upper", M_A))
+    summary_row("M_A", "upper", M_A), summary_row("Q1_norm", "upper", GK.Q1),
+    summary_row("eta_N_item1", "upper", GK.eta1), summary_row("eta_N_item2", "upper", GK.eta2),
+    summary_row("alpha_rho", "upper", GK.alpha))
+for n in NS, j0 in (1, 2)
+    push!(rows, summary_row("Fn_sup_err_n$(n)_j0$(j0)", "upper", FNERR[(n, j0)][1]))
+end
 for (j, rp) in enumerate(pairs)
     push!(rows, summary_row("lambda_$(j)_mid", "exact", real(BigFloat(real(rp.lambda)))),
         summary_row("lambda_$(j)_rad", "upper", rp.lambda_err),
         summary_row("proj_$(j)_rad", "upper", rp.proj_err))
 end
-rec = joinpath(dd, "$SCRIPT.summary.$HOST.tsv")
+rec = joinpath(dd, "$SCRIPT.summary$TAG.$HOST.tsv")
 isfile(rec) && rm(rec)
 open_record(rec, header * @sprintf("# wall clock %.1f s\n", time() - T0), SUMMARY_COLUMNS;
     dataverse_safe = false)

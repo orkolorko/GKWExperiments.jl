@@ -93,6 +93,11 @@ using .SpectralCoefficients
 export load_schur_pair, schur_pair_defects, triangular_eigvec_balls, schur_start_frame, SpectralCoefficient,
     spectral_coefficient, normalized_eigenpair, ResidualProjector, residual_projector
 
+# The distribution functions G_n of the Gauss problem: spectral expansion and certified sup-norm error
+include("GaussKuzmin.jl")
+using .GaussKuzmin
+export GaussKuzminExpansion, gauss_kuzmin_expansion, tail_bound, mode_error, fn_sup_error, fn_values
+
 # Newton-Kantorovich eigenpair certification (defect-based, single-space)
 include("NewtonKantorovichCertification.jl")
 using .NewtonKantorovichCertification
