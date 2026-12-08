@@ -10,7 +10,8 @@
 #   1. reduction at K_RED: assemble_gkw_ball; R between the NEIG-th and the next Ritz value of a
 #      BigFloat Arnoldi on the midpoint; the search for k_s of sec:depth (depth_search), each trial
 #      a BigFloat two_sided_frame on the midpoint (CertifiedPseudospectra), far_block_bound (one
-#      rigorous SVD), certify_split and count_exterior on |z| = R;
+#      rigorous SVD), certify_split with the Schur count of the compression, and count_exterior
+#      on |z| = R;
 #   2. isolation: NEIG eigenvalues outside |z| = R (from the search), then for each one a disc
 #      with a BigFloat centre holding exactly one eigenvalue of A_K, and the bridge to L
 #      (certify_gkw_disc, N(z) with beta_K), which gives M >= sup ||(z - L)^{-1}|| on it;
@@ -120,10 +121,14 @@ function trial(ks)
             T = BigFloat, droptol = 1e-14)
         Q
     end
+    # the far block (one rigorous SVD, the expensive part) is cached apart from the split and the
+    # count, so that a change in the latter does not repeat it
+    gbar, abar = cached(() -> far_block_bound(Ab, Q), "far_ks$ks")
     c = cached("cert_ks$ks") do
-        gbar, abar = far_block_bound(Ab, Q)
         gbar < R_EXT || return (; gbar, abar, sc = nothing, count = -1, ok = false, chk = nothing)
-        sc = certify_split(LinOp(Ab), Q; far_bound = (gbar, abar))
+        # the counts from the diagonal of a Schur pair of the compression (SchurCount), carried to
+        # A_K by the SVD floor on each circle
+        sc = certify_split(LinOp(Ab), Q; far_bound = (gbar, abar), compression = :schur)
         count, ok, chk = count_exterior(sc, R_EXT)
         (; gbar, abar, sc, count, ok, chk)
     end
