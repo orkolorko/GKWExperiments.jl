@@ -125,3 +125,16 @@ include("docs/make.jl")
 
 Documenter writes the generated HTML to `docs/build`.
 
+## How to cite
+
+If you use these computations or their results, please cite the paper (`CITATION.cff` has the same information); the data are on Harvard Dataverse, [doi:10.7910/DVN/HKM3Y2](https://doi.org/10.7910/DVN/HKM3Y2):
+
+```bibtex
+@misc{Nisoli2026,
+  author        = {Nisoli, Isaia},
+  title         = {{Certified spectral approximation of transfer operators and the Gauss map}},
+  year          = {2026},
+  eprint        = {2602.19435},
+  archivePrefix = {arXiv}
+}
+```

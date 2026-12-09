@@ -1,0 +1,39 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "GKWExperiments.jl"
+abstract: "The computations of the paper Certified spectral approximation of transfer operators and the Gauss map: certified eigenvalues and spectral projectors of the Gauss-Kuzmin-Wirsing operator."
+type: software
+version: "0.0.1-DEV"
+license: MIT
+repository-code: "https://github.com/orkolorko/GKWExperiments.jl"
+authors:
+  - family-names: Nisoli
+    given-names: Isaia
+    orcid: "https://orcid.org/0000-0003-2474-594X"
+    affiliation: "Universidade Federal do Rio de Janeiro"
+preferred-citation:
+  type: article
+  title: "Certified spectral approximation of transfer operators and the Gauss map"
+  authors:
+    - family-names: Nisoli
+      given-names: Isaia
+      orcid: "https://orcid.org/0000-0003-2474-594X"
+      affiliation: "Universidade Federal do Rio de Janeiro"
+  year: 2026
+  identifiers:
+    - type: other
+      value: "arXiv:2602.19435"
+      description: "arXiv preprint"
+  url: "https://arxiv.org/abs/2602.19435"
+references:
+  - type: data
+    title: "Eigenvalue, eigenvectors, projection coefficients and data for the GKW map"
+    authors:
+      - family-names: Nisoli
+        given-names: Isaia
+        orcid: "https://orcid.org/0000-0003-2474-594X"
+        affiliation: "Universidade Federal do Rio de Janeiro"
+    doi: "10.7910/DVN/HKM3Y2"
+    publisher:
+      name: "Harvard Dataverse"
+    year: 2026
