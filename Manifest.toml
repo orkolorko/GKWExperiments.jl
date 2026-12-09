@@ -2,7 +2,7 @@
 
 julia_version = "1.12.7"
 manifest_format = "2.0"
-project_hash = "4944cfa8863fb802acdf3fed58b132b40001705b"
+project_hash = "02220dac6595f981fb6468351fc49673283f6968"
 
 [[deps.AbstractFFTs]]
 deps = ["LinearAlgebra"]
@@ -626,7 +626,7 @@ uuid = "559328eb-81f9-559d-9380-de523a88c83c"
 version = "1.0.19+0"
 
 [[deps.GKWExperiments]]
-deps = ["ArbNumerics", "BallArithmetic", "CairoMakie", "CertifiedPseudospectra", "CertifiedRecords", "CodecZlib", "Distributed", "GenericLinearAlgebra", "GenericSchur", "JLD2", "LinearAlgebra", "Plots"]
+deps = ["ArbNumerics", "BallArithmetic", "CairoMakie", "CertifiedPseudospectra", "CertifiedRecords", "CodecZlib", "Distributed", "Downloads", "GenericLinearAlgebra", "GenericSchur", "JLD2", "LinearAlgebra", "Plots"]
 path = "."
 uuid = "23d24274-9279-4508-bbc8-8b75d9987b64"
 version = "0.0.1-DEV"

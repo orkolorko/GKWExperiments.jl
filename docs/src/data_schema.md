@@ -1,0 +1,93 @@
+# Data format (schema `gkw-certified/2`)
+
+This is the format of the certified files in the Dataverse deposit
+[doi:10.7910/DVN/HKM3Y2](https://doi.org/10.7910/DVN/HKM3Y2). `GKWExperiments.GKWData` reads it (see [Data](data.md)). Every
+column name says which object is bounded, against what, and in which norm.
+
+## Conventions
+
+- **Operator and space.** ``L`` is the GKW transfer operator on ``H^2(D_1)``,
+  where ``D_1`` is the disc of radius 1 centred at 1. A function is
+  ``f = \sum_k f_k (x-1)^k`` with ``\|f\| = (\sum_k |f_k|^2)^{1/2}``, so the
+  norm of a coefficient vector is its ``\ell^2`` norm. ``L_K`` is the Galerkin
+  truncation of size ``K+1``. ``P_j`` and ``P_{K,j}`` are the Riesz projectors of
+  ``L`` and ``L_K`` for the excluding circle ``\Gamma_j``.
+- **Midpoints and radii.** A column ending in `_mid` holds a midpoint written in
+  full precision. A column ending in `_rad` holds a rigorous upper bound,
+  rounded up when written. The suffix `_L` means the bound is against the
+  object of the infinite-dimensional operator ``L``. The suffix `_finite` means
+  it is against the object of ``L_K`` only, and is given for diagnostics.
+- **Normalisation.** ``\hat v_j`` is a unit coefficient vector, and its sign is
+  fixed by ``\hat v_j(1) > 0`` (the coefficient of ``(x-1)^0``). The driver
+  certifies ``v_j(1) \neq 0``. ``\hat u_j`` is the dual vector with
+  ``\hat u_j(\hat v_j) = 1``. ``\hat\ell_j(\mathbf 1) = \hat u_j((x-1)^0)``. The true
+  eigenvector ``v_j`` is normalised by ``\langle v_j, \hat v_j\rangle = 1``.
+  With these choices the signs no longer depend on the Schur phase.
+- **File layout.** Each file is tab-separated text. It starts with `#` comment
+  lines, the first of which is `# schema: gkw-certified/2`. The comment lines
+  also give `K`, the precision in bits, the git commit of GKWExperiments.jl and
+  the date. The first non-comment line is the header row.
+
+## `gkw_spectral_data.tsv`
+
+One row per eigenvalue ``j = 1, \dots, N``.
+
+| column | meaning |
+|---|---|
+| `j` | index, by decreasing ``\lvert\lambda_j\rvert`` |
+| `lambda_mid`, `lambda_rad` | ``\lvert\lambda_j - \texttt{lambda\_mid}\rvert \le \texttt{lambda\_rad}`` for the eigenvalue ``\lambda_j`` of ``L`` |
+| `circle_center`, `circle_radius` | the excluding circle ``\Gamma_j`` |
+| `eps_K` | ``\lVert L - L_K\rVert`` bound used |
+| `resolvent_sup_LK` | ``\sup_{z\in\Gamma_j}\lVert (z - L_K)^{-1}\rVert`` (upper bound) |
+| `alpha` | small-gain factor on ``\Gamma_j``, ``< 1`` |
+| `resolvent_sup_L` | ``\sup_{z\in\Gamma_j}\lVert (z - L)^{-1}\rVert`` (``M_{\infty,j}``) |
+| `proj_err_L_LK` | ``\lVert P_j - P_{K,j}\rVert`` (``\vartheta_j``) |
+| `proj_rad_L` | ``\lVert P_j - \hat v_j \otimes \hat u_j\rVert``, the operator norm of the error of the computed rank-one projector against the true one |
+| `ell1_mid` | ``\hat\ell_j(\mathbf 1)`` |
+| `ell1_rad_finite` | ``\lvert \ell_{K,j}(\mathbf 1) - \texttt{ell1\_mid}\rvert``, with ``L_K``'s functional paired with ``\hat v_j`` |
+| `P1_rad_L` | ``\lVert P_j \mathbf 1 - \texttt{ell1\_mid}\cdot \hat v_j\rVert``. This is the number the expansion of ``L^n\mathbf 1`` uses, and it may be sharper than `proj_rad_L` |
+| `v_rad_finite` | ``\lVert v_{K,j} - \hat v_j\rVert`` for the eigenvector of ``L_K`` |
+| `v_rad_L` | ``\lVert v_j - \hat v_j\rVert`` for the eigenvector of ``L`` |
+| `ell1_sign_certified` | `YES` if ``\lvert\texttt{ell1\_mid}\rvert >`` the radius of ``\ell_j(\mathbf 1)`` |
+
+## `gkw_eigenvectors.tsv` and `gkw_duals.tsv`
+
+These use a long format with columns `j`, `k`, `value`, for ``k = 0, \dots, K``.
+`value` is the coefficient of ``(x-1)^k`` in ``\hat v_j`` (eigenvectors), or
+``\hat u_j((x-1)^k)`` (duals). The duals are the rows of the computed spectral
+projectors, and they give ``\hat\ell_j(f)`` for any initial density ``f``.
+
+## `gkw_tail.tsv`
+
+Key/value rows with header `key`, `value`. They bound the remainder of the
+expansion
+``L^n f = \sum_{j \le N} \lambda_j^n P_j f + R_N(n) f`` through
+``\lVert R_N(n) f\rVert \le \rho^{n+1} M_{\mathrm{tail}} \lVert Q_N f\rVert``,
+where ``Q_N = I - \sum_{j\le N} P_j``.
+
+| key | meaning |
+|---|---|
+| `N` | number of eigenvalues in the expansion |
+| `rho` | radius of the separating circle, ``\lvert\lambda_{N+1}\rvert < \rho < \lvert\lambda_N\rvert`` |
+| `M_tail` | ``\sup_{\lvert z\rvert=\rho}\lVert (z - L)^{-1}\rVert`` |
+| `Q1_norm` | ``\lVert Q_N \mathbf 1\rVert`` |
+| `Q_norm` | ``\lVert Q_N\rVert`` (operator norm) |
+| `K`, `precision_bits`, `eps_K` | discretisation, arithmetic and ``\lVert L - L_K\rVert`` |
+
+## Other files
+
+- `gkw_resolvent_certification.tsv`: the certification of each ``\Gamma_j``, as
+  described in its header.
+- `gkw_pseudospectra_regions.tsv` and `gkw_pseudospectra.tsv`: the grids and the
+  certified bounds `smin_lo` ≤ ``\sigma_{\min}(z - L_K)`` ≤ `smin_hi`, in the
+  same format as the files read by the Explore online page.
+- `gkw_matrix_K{K}.tsv.gz`, `gkw_schur_Q_K{K}.tsv.gz`, `gkw_schur_T_K{K}.tsv.gz`,
+  `gkw_schur_error_K{K}.tsv`: the Galerkin matrix and its Schur factors.
+- `README.md`: this description, together with the certification log.
+
+## The first deposit
+
+The first version of the deposit used another layout, whose error columns
+were computed with an earlier form of the resolvent bridge and whose signs of
+``\ell_j(\mathbf 1)`` and ``v_j`` followed the phase of the Schur vectors. Its
+files are not part of the current version. `GKWData` does not read them.
