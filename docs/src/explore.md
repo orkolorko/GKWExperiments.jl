@@ -6,7 +6,7 @@ and ``T`` is the Gauss map, the distribution function of ``T^n x`` is
 
 ```math
 F_n(x) = \int_0^x L^n \mathbf 1
-       = \log_2(1+x) + \sum_{j=2}^{50} \lambda_j^n\, \ell_j(\mathbf 1) \int_0^x v_j + R_{50}(n),
+       = \log_2(1+x) + \sum_{j=2}^{100} \lambda_j^n\, \ell_j(\mathbf 1) \int_0^x v_j + R_{100}(n),
 ```
 
 where ``L`` is the transfer operator, ``v_j`` its eigenfunctions (stored as
@@ -19,10 +19,11 @@ deviation ``F_n - \log_2(1+x)`` without cancellation.
     of the certified data (the files in
     [`data/web/`](https://github.com/orkolorko/GKWExperiments.jl/tree/main/data/web)).
     Absolute errors are of order ``10^{-16}``. The certified enclosures, with
-    hundreds of digits, are in `data/` and in the
-    [Dataverse deposit](https://doi.org/10.7910/DVN/HKM3Y2).
+    hundreds of digits, are those of the deposit that `load_spectral_data` reads
+    (see [Data](data.md)); the header of each file in `data/web/` names the run
+    it was rounded from.
     The tail bound shown is the certified bound
-    ``\|R_{50}(n)\| \le C\rho^{n+1}`` from the paper.
+    ``\|R_{100}(n)\| \le C\rho^{n+1}`` from the paper.
 
 ```@raw html
 <div id="gkw-explore">
@@ -143,7 +144,7 @@ precision.
 ``F_n(x) \approx \sum_{k=0}^{d} c_k(n)\,(x-1)^k``, with
 
 ```math
-c_k(n) = a_k + \sum_{j=2}^{50} \lambda_j^n\, \ell_j(\mathbf 1)\, w_{j,k},
+c_k(n) = a_k + \sum_{j=2}^{100} \lambda_j^n\, \ell_j(\mathbf 1)\, w_{j,k},
 \qquad
 \log_2(1+x) = \sum_{k \ge 0} a_k (x-1)^k = 1 + \sum_{k\ge1} \frac{(-1)^{k+1}}{k\,2^k \ln 2}\,(x-1)^k ,
 ```
@@ -151,8 +152,8 @@ c_k(n) = a_k + \sum_{j=2}^{50} \lambda_j^n\, \ell_j(\mathbf 1)\, w_{j,k},
 where ``w_{j,k}`` are the coefficients of ``\int_0^x v_j``, from
 ``\int_0^x (t-1)^k\,dt = \bigl((x-1)^{k+1} - (-1)^{k+1}\bigr)/(k+1)``.
 
-The number 50 counts eigenmodes, not the degree. Each ``\int_0^x v_j`` is
-itself a power series in ``(x-1)``, stored up to ``k = 256``. The coefficients
+The number 100 counts eigenmodes, not the degree. Each ``\int_0^x v_j`` is
+itself a power series in ``(x-1)``, stored up to ``k = 321``. The coefficients
 decay like ``2^{-k}``, because the singularities sit at ``x = -1``. So on
 ``[0,1]``, where ``|x-1| \le 1``, double precision needs about 50 terms.
 The page picks the smallest degree ``d`` for which the dropped terms add up to
@@ -186,12 +187,12 @@ at most the chosen tolerance.
 
 The deviation is summed from ``j = 2`` on, so it keeps its relative accuracy
 and follows ``|\lambda_2|^n`` far below ``10^{-16}``. The certified tail bound
-starts above 1 at ``n = 0``, is below ``10^{-20}`` from ``n = 1`` on, and then
-falls by a factor ``\rho \approx 10^{-21}`` per step.
+starts above 1 at ``n = 0``, is below ``10^{-40}`` from ``n = 1`` on, and then
+falls by a factor ``\rho \approx 10^{-42}`` per step.
 
 ## Eigenvalues
 
-The first 50 eigenvalues alternate in sign. Their ratios approach
+The first 100 eigenvalues alternate in sign. Their ratios approach
 ``-1/\varphi^2``, with ``\varphi`` the golden ratio. Hover a point to see the
 enclosure radius and ``\ell_j(\mathbf 1)``.
 
@@ -237,7 +238,7 @@ becomes visible.
 
 ```@raw html
 <div class="gkw-controls">
-  <label>j₀ = <span id="gkw-rm-j0-val">2</span> <input id="gkw-rm-j0" type="range" min="2" max="50" value="2"></label>
+  <label>j₀ = <span id="gkw-rm-j0-val">2</span> <input id="gkw-rm-j0" type="range" min="2" max="100" value="2"></label>
   <label>n (list) <input id="gkw-rm-ns" type="text" value="1, 2, 5" size="10"></label>
   <label><input id="gkw-rm-scale" type="checkbox"> divide by λ<sub>j₀</sub><sup>n</sup></label>
 </div>

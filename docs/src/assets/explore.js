@@ -144,7 +144,7 @@
   // Coefficients of F_n in powers of (x-1).  The j = 1 term is log2(1+x), whose
   // Taylor series at x = 1 is 1 + Σ_{k≥1} (-1)^{k+1} (x-1)^k / (k 2^k ln 2);
   // the terms j ≥ 2 come from the data.  Each ∫v_j is a power series (stored to
-  // degree 256), so F_n is not a polynomial of degree 50: 50 is the number of modes.
+  // the degree in eigenfunctions.tsv), so F_n is not a polynomial of degree N: N is the number of modes.
   function log2Series(K) {
     const c = new Float64Array(K);
     c[0] = 1;
