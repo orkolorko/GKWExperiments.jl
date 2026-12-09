@@ -295,12 +295,15 @@ struct ResidualProjector
     ok::Bool
 end
 
-"""
+@doc raw"""
     residual_projector(A::BallMatrix, x, w1, λ; eps_K, beta_K, M) -> ResidualProjector
 
 The bounds of [`ResidualProjector`](@ref) for approximate right and left eigenvectors `x`, `w1`
 (coefficients ``0..K``, any precision) of the ball matrix `A` = ``A_K`` at `λ`, with `M ≥ sup_Γ ‖(z − L)⁻¹‖`
-on a circle holding exactly one eigenvalue of ``L`` (both from the reduction). `w1` is rescaled so
+on a circle ``Γ = \{|z - \hat\lambda| = r\}`` holding exactly one eigenvalue of ``L`` (both from the
+reduction). For a circle ``\{|z - c| = r\}`` with another centre and ``|\hat\lambda - c| < r``, the
+proof needs ``\sup_Γ\|(z - L)^{-1}\|\, r/|z - \hat\lambda|``, and `M` must bound that:
+``M_Γ\, r/(r - |\hat\lambda - c|)``. `w1` is rescaled so
 that ``w_1^*x = 1``, in ball arithmetic. Residuals are formed as ball products (``O(K^2)``).
 """
 function residual_projector(A::BallMatrix, x::AbstractVector, w1::AbstractVector, λ::Number;

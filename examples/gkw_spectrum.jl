@@ -199,11 +199,13 @@ const CKW = circle_kw(sc)
 discs = cached("discs") do
     out = []
     for j in 1:NEIG
-        λ = λG[j]
+        # real centres (rem:real-eigenvalues): the eigenvalues of the real compression come out
+        # with imaginary part exactly 0, and anything else stops the run
+        iszero(imag(λG[j])) || error("the centre of disc $j is not real: $(λG[j])")
+        λ = real(λG[j])
         dmin = minimum(abs(λ - λG[i]) for i in 1:NEIG if i != j; init = BigFloat(Inf))
         r = min(dmin, abs(λ) - Rext) * BigFloat(0.45)
-        d = certify_gkw_disc(sc, Complex{BigFloat}(λ), r; eps_K = eps_red, B_norm = beta_red,
-            CKW...)
+        d = certify_gkw_disc(sc, λ, r; eps_K = eps_red, B_norm = beta_red, CKW...)
         (d.count_ok && d.count_AK == 1 && d.bridge_ok) || error("isolation failed for j = $j")
         say(@sprintf("  j = %2d: λ ≈ %+.16e, r = %.3e, α = %.2e, M_L = %.3e", j,
             Float64(real(λ)), Float64(r), d.alpha, d.resolvent_L))
@@ -211,6 +213,8 @@ discs = cached("discs") do
     end
     out
 end
+
+all(d -> iszero(imag(d.center)), discs) || error("a disc centre is not real")
 
 # ---------------------------------------------------------------------------- 3. tail
 tail = cached("tail") do
@@ -234,7 +238,11 @@ W = cached("left_frame"; reuse = MODE !== :scratch) do
     say("# left frame: $(info.neig) eigendirections, ks = $(info.ks), dim = $(info.dimQ)")
     W
 end
-pairs = cached("eigenpairs") do
+# the residual lemma integrates 1/(z − λ̂) over Γ_j = {|z − c_j| = r_j}: it needs λ̂ inside Γ_j,
+# |λ̂ − c_j| < r_j (checked, rounding up), and sup_Γ ||(z − L)^{-1}|| |z − λ̂|^{-1} r_j <=
+# M_j r_j/(r_j − |λ̂ − c_j|), which is the M passed. (The stage "eigenpairs" of runs before this
+# change passed M_j alone.)
+pairs = cached("eigenpairs_centred") do
     Am = BallArithmetic.mid(Ab)
     Atm = Matrix(transpose(Am))
     El = eigen(Matrix{Complex{BigFloat}}(W' * W) \ Matrix{Complex{BigFloat}}(W' * (Atm * W)))
@@ -244,8 +252,13 @@ pairs = cached("eigenpairs") do
         il = argmin(abs.(El.values .- λG[j]))
         w = W * El.vectors[:, il]
         λ̂ = (transpose(w) * (Am * x)) / (transpose(w) * x)        # Rayleigh quotient
-        rp = residual_projector(Ab, x, conj.(w), λ̂; eps_K = eps_red, beta_K = beta_red,
-            M = d.resolvent_L)
+        dist = setrounding(() -> abs(λ̂ - d.center), BigFloat, RoundUp)
+        r = BigFloat(d.radius)
+        dist < r || error("the Rayleigh quotient of j = $j is not inside its circle")
+        Mj = setrounding(BigFloat, RoundUp) do
+            BigFloat(d.resolvent_L) * r / setrounding(() -> r - dist, BigFloat, RoundDown)
+        end
+        rp = residual_projector(Ab, x, conj.(w), λ̂; eps_K = eps_red, beta_K = beta_red, M = Mj)
         rp.ok || error("the residual lemma failed for j = $j")
         say(@sprintf("  j = %2d: |λ - λ̂| <= %.3e, ||P - x̂ŵ*|| <= %.3e, ρ_r = %.2e, ρ_l = %.2e",
             j, Float64(rp.lambda_err), Float64(rp.proj_err), Float64(rp.rho_r), Float64(rp.rho_l)))
