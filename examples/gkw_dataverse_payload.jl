@@ -10,7 +10,7 @@
 #   julia +1.12 --project=. examples/gkw_dataverse_payload.jl <run> <payload>
 #
 # <run> is a run directory under ~/ResearchData/GKW_Data (gkw_spectrum.K2048.N100.nighthawk) whose
-# scratch run wrote the eigenvectors and duals and whose last continue run wrote the rest; <payload>
+# first run wrote the eigenvectors and duals and whose last continue run wrote the rest; <payload>
 # is the directory written, under the same parent. Output: <payload>/, and in <run>
 # gkw_dataverse_payload.<host>.log and the README as gkw_dataverse_payload.README.<host>.md.
 
@@ -62,15 +62,15 @@ const FILES = [
     ("gkw_circle_arcs.tsv", data("gkw_circle_arcs.gkw_spectrum.continue.$HOST.tsv"),
         "every arc tested on every certified circle"),
     ("gkw_spectrum_summary.tsv", data("gkw_spectrum.summary.continue.$HOST.tsv"),
-        "the summary record of the continue run (CertifiedRecords)"),
-    ("gkw_spectrum_summary.Manifest.toml", ENVFILE,
-        "the Julia environment of the continue run"),
-    ("gkw_spectrum_scratch.Manifest.toml", SCRATCH_ENV,
-        "the Julia environment of the run from scratch"),
-    ("gkw_certification_log_scratch.txt", SCRATCH_LOG,
-        "output of the run from scratch"),
-    ("gkw_certification_log_continue.txt", CONT_LOG,
-        "output of the continue run"),
+        "the summary record of the second run (CertifiedRecords)"),
+    ("gkw_spectrum_run2.Manifest.toml", ENVFILE,
+        "the Julia environment of the second run"),
+    ("gkw_spectrum_run1.Manifest.toml", SCRATCH_ENV,
+        "the Julia environment of the first run"),
+    ("gkw_certification_log_run1.txt", SCRATCH_LOG,
+        "output of the first run"),
+    ("gkw_certification_log_run2.txt", CONT_LOG,
+        "output of the second run"),
 ]
 
 # the first lines of a run log (driver, commit, threads, parameters) and its wall clock
@@ -100,12 +100,14 @@ end
 println(readme, "\n`MANIFEST.sha256` gives the SHA-256 of every file above; `sha256sum -c MANIFEST.sha256` ",
     "checks them in the directory that holds them.")
 println(readme, "\n## The runs\n")
-println(readme, "Both runs are of `examples/gkw_spectrum.jl` of GKWExperiments.jl. The run from ",
-    "scratch assembled the matrix and computed the Ritz values, the discs, the eigenvectors and ",
-    "the duals, saving each stage; the continue run read those stages back, certified every ",
-    "circle again recording each sample and arc, and wrote the other files. The first lines of ",
+println(readme, "Both runs are of `examples/gkw_spectrum.jl` of GKWExperiments.jl, and both ",
+    "headers say `mode = continue`. The first loaded the assembled matrix, saved before it, and ",
+    "computed every other stage, saving each: the Ritz values, the discs, the eigenvectors and the ",
+    "duals, which it wrote. The second loaded those stages, certified every circle again recording ",
+    "each sample and arc, certified the eigenpairs again from the same vectors (their midpoints ",
+    "agree entry by entry with the first run's) and wrote the other files. The first lines of ",
     "their logs and their wall clocks:\n")
-for (label, f) in (("From scratch", SCRATCH_LOG), ("Continue", CONT_LOG))
+for (label, f) in (("First run", SCRATCH_LOG), ("Second run", CONT_LOG))
     println(readme, "$label:\n\n```")
     foreach(l -> println(readme, l), run_lines(f))
     println(readme, "```\n")
