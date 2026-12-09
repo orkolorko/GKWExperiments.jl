@@ -267,10 +267,11 @@ let fig = Figure(size = (700, 450), fontsize = 12)
     save(joinpath(IMG, "spectral_convergence.$SCRIPT.$HOST.pdf"), fig)
 end
 
-open(joinpath(DD, "figure_radii.$SCRIPT.$HOST.tsv"), "w") do io
-    println(io, "# ", SCRIPT, ".jl, GKWExperiments ", COMMIT, ", ", now(), ", ", HOST)
-    println(io, "# the largest radius (GKWData) over the points plotted of each curve; the curves are drawn at the midpoints")
-    println(io, "figure\tcurve\tmax_radius")
-    foreach(r -> println(io, r[1], '\t', r[2], '\t', fmt_upper(Upper(r[3]); digits = 3)), RADII)
+let f = joinpath(DD, "figure_radii.$SCRIPT.$HOST.tsv")
+    isfile(f) && rm(f)
+    open_record(f, header * "# the largest radius (GKWData) over the points plotted of each curve; " *
+        "the curves are drawn at the midpoints\n" * @sprintf("# wall clock %.1f s\n", time() - T0),
+        ["figure", "curve", "max_radius"])
+    append_rows(f, ([r[1], r[2], Upper(r[3])] for r in RADII))
 end
 say(@sprintf("# wall clock %.1f s", time() - T0))

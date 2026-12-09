@@ -329,12 +329,18 @@ fmtmid(x) = string(BigFloat(real(x)))
 # midpoint or an exact value: in full, read back exactly at precision_bits (GKWData)
 fmtrad(x) = fmt_upper(Upper(x))
 dd = joinpath(RUN, "data")
-open(joinpath(dd, "gkw_spectral_data.$SCRIPT$TAG.$HOST.tsv"), "w") do io
-    foreach(l -> println(io, "# ", l), stamp)
-    println(io, "# _finite columns are not computed by this driver (NaN)")
-    println(io, join(["j", "lambda_mid", "lambda_rad", "circle_center", "circle_radius", "eps_K",
-        "resolvent_sup_LK", "alpha", "resolvent_sup_L", "proj_err_L_LK", "proj_rad_L", "ell1_mid",
-        "ell1_rad_finite", "P1_rad_L", "v_rad_finite", "v_rad_L", "ell1_sign_certified"], '\t'))
+# every file of the deposit is a CertifiedRecords record: the schema's stamp (read by GKWData),
+# the notes of the file, the run's header (machine, commit, threads), the time since the start,
+# then the columns and the rows (append_rows); a file of an earlier run of the same mode is replaced
+function deposit_record(name, columns, rows; notes = String[])
+    f = joinpath(dd, "$name.$SCRIPT$TAG.$HOST.tsv")
+    isfile(f) && rm(f)
+    open_record(f, join("# " .* vcat(stamp, notes) .* "\n") * header *
+        @sprintf("# written %.1f s after the start of the run\n", time() - T0), columns)
+    append_rows(f, rows)
+    return f
+end
+let rows = Any[]
     for (j, (rp, d, (v, u, δ))) in enumerate(zip(pairs, discs, eigdata))
         # the lemma bounds P − x̂ŵ* for the exact ŵ in the ball rp.w; the files carry its midpoint
         pe = setrounding(BigFloat, RoundUp) do
@@ -343,24 +349,23 @@ open(joinpath(dd, "gkw_spectral_data.$SCRIPT$TAG.$HOST.tsv"), "w") do io
         vrad = setrounding(() -> 2pe / (1 - pe), BigFloat, RoundUp)
         ell1 = conj(u[1])                  # û((x−1)^0)
         sgn = abs(real(ell1)) > pe ? "YES" : "NO"
-        println(io, join([j, fmtmid(rp.lambda), fmtrad(rp.lambda_err), fmtmid(d.center),
+        push!(rows, [j, fmtmid(rp.lambda), fmtrad(rp.lambda_err), fmtmid(d.center),
             fmtmid(d.radius), fmtrad(eps_red), fmtrad(d.resolvent_LK), fmtrad(d.alpha),
             fmtrad(d.resolvent_L), "NaN", fmtrad(pe), fmtmid(ell1), "NaN", fmtrad(pe), "NaN",
-            fmtrad(vrad), sgn], '\t'))
+            fmtrad(vrad), sgn])
     end
+    deposit_record("gkw_spectral_data", ["j", "lambda_mid", "lambda_rad", "circle_center",
+        "circle_radius", "eps_K", "resolvent_sup_LK", "alpha", "resolvent_sup_L", "proj_err_L_LK",
+        "proj_rad_L", "ell1_mid", "ell1_rad_finite", "P1_rad_L", "v_rad_finite", "v_rad_L",
+        "ell1_sign_certified"], rows; notes = ["_finite columns are not computed by this driver (NaN)"])
 end
 for (name, vec) in (("gkw_eigenvectors", e -> e[1]), ("gkw_duals", e -> conj.(e[2])))
     if !isempty(TAG) && isfile(joinpath(dd, "$name.$SCRIPT.$HOST.tsv"))
         say("# $name: the deposit of the run from scratch is kept, not written again")
         continue
     end
-    open(joinpath(dd, "$name.$SCRIPT$TAG.$HOST.tsv"), "w") do io
-        foreach(l -> println(io, "# ", l), stamp)
-        println(io, "j\tk\tvalue")
-        for (j, e) in enumerate(eigdata), (k, c) in enumerate(vec(e))
-            println(io, j, '\t', k - 1, '\t', fmtmid(c))
-        end
-    end
+    deposit_record(name, ["j", "k", "value"],
+        ([j, k - 1, fmtmid(c)] for (j, e) in enumerate(eigdata) for (k, c) in enumerate(vec(e))))
 end
 # ||Q_N 1|| (tail_projector_one); ||Q_N|| <= 1 + Σ ||x̂_j|| ||ŵ_j|| + Σ ||P_j − x̂_j ŵ_j*||, where ŵ_j
 # includes its part on Ran(I − Π_K) (rp.nw)
@@ -368,43 +373,25 @@ Q1 = tail_projector_one(pairs)
 Qn = setrounding(BigFloat, RoundUp) do
     1 + sum(rp.nx * rp.nw for rp in pairs) + sum(rp.proj_err for rp in pairs)
 end
-open(joinpath(dd, "gkw_tail.$SCRIPT$TAG.$HOST.tsv"), "w") do io
-    foreach(l -> println(io, "# ", l), stamp)
-    println(io, "key\tvalue")
-    for (k, v) in (("N", NEIG), ("rho", fmtmid(tail.rho)), ("M_tail", fmtrad(tail.M_tail)), ("M_A", fmtrad(M_A)),
-            ("Q1_norm", fmtrad(Q1)), ("Q_norm", fmtrad(Qn)), ("K", K_RED),
-            ("precision_bits", BITS_RED), ("eps_K", fmtrad(eps_big)), ("beta_K", fmtrad(beta_red)))
-        println(io, k, '\t', v)
-    end
-end
+deposit_record("gkw_tail", ["key", "value"],
+    [["N", NEIG], ["rho", fmtmid(tail.rho)], ["M_tail", fmtrad(tail.M_tail)], ["M_A", fmtrad(M_A)],
+     ["Q1_norm", fmtrad(Q1)], ["Q_norm", fmtrad(Qn)], ["K", K_RED],
+     ["precision_bits", BITS_RED], ["eps_K", fmtrad(eps_big)], ["beta_K", fmtrad(beta_red)]])
 
 # the cover of every circle: the samples (σ11 and σ22, certified lower bounds at the computed point
 # z = c + r cis(θ) of the circle in its own precision, and thm:assembly's floor at that point) and
 # the arcs tested (arc-wise lower bounds, floor and whether it passed; the accepted arcs cover the
 # circle and the least floor among them is the circle's); circle = j for disc j (centre and radius
 # in gkw_spectral_data), 0 for |z| = rho (gkw_tail). Float64 written in full (repr), read exactly.
-open(joinpath(dd, "gkw_circle_samples.$SCRIPT$TAG.$HOST.tsv"), "w") do io
-    foreach(l -> println(io, "# ", l), stamp)
-    println(io, "# gamma1 <= ", repr(Float64(sc.γ1, RoundUp)), ", gamma2 <= ", repr(Float64(sc.γ2, RoundUp)))
-    println(io, join(["circle", "theta", "sigma11_lo", "sigma22_lo", "floor_lo"], '\t'))
-    for (id, t) in vcat([(0, ext_trace)], collect(enumerate(disc_traces)))
-        for (θ, a11, a22) in t.samples
-            f, ok = assembly_floor(a11, a22, sc.γ1, sc.γ2)
-            println(io, join([id, repr(θ), repr(a11), repr(a22), repr(ok ? f : 0.0)], '\t'))
-        end
-    end
-end
-open(joinpath(dd, "gkw_circle_arcs.$SCRIPT$TAG.$HOST.tsv"), "w") do io
-    foreach(l -> println(io, "# ", l), stamp)
-    println(io, join(["circle", "theta_a", "theta_b", "depth", "sigma11_lo", "sigma22_lo", "floor_lo",
-        "accepted"], '\t'))
-    for (id, t) in vcat([(0, ext_trace)], collect(enumerate(disc_traces)))
-        for (θa, θb, dpt, l11, l22, f, ok) in t.arcs
-            println(io, join([id, repr(θa), repr(θb), dpt, repr(l11), repr(l22), repr(f),
-                ok ? "YES" : "NO"], '\t'))
-        end
-    end
-end
+const TRACES = vcat([(0, ext_trace)], collect(enumerate(disc_traces)))
+deposit_record("gkw_circle_samples", ["circle", "theta", "sigma11_lo", "sigma22_lo", "floor_lo"],
+    ([id, repr(θ), repr(a11), repr(a22), repr(first(assembly_floor(a11, a22, sc.γ1, sc.γ2)))]
+     for (id, t) in TRACES for (θ, a11, a22) in t.samples);
+    notes = ["gamma1 <= " * repr(Float64(sc.γ1, RoundUp)) * ", gamma2 <= " * repr(Float64(sc.γ2, RoundUp))])
+deposit_record("gkw_circle_arcs", ["circle", "theta_a", "theta_b", "depth", "sigma11_lo",
+        "sigma22_lo", "floor_lo", "accepted"],
+    ([id, repr(θa), repr(θb), dpt, repr(l11), repr(l22), repr(f), ok ? "YES" : "NO"]
+     for (id, t) in TRACES for (θa, θb, dpt, l11, l22, f, ok) in t.arcs))
 
 # ---------------------------------------------------------------------------- 6. G_n
 # G_n(x) = int_0^x L^n 1 and D_n^(j0)(x) = int_0^x (L^n 1 − Σ_{j<j0} λ_j^n P_j 1) (j0 = 2:
@@ -432,24 +419,14 @@ Threads.@threads for i in eachindex(cases)
     FNVAL[i] = partial_distribution(GD, n, x, j0)
 end
 say(@sprintf("# G_n values: %.1f s", time() - t_fn))
-open(joinpath(dd, "gkw_Fn_error.$SCRIPT$TAG.$HOST.tsv"), "w") do io
-    foreach(l -> println(io, "# ", l), stamp)
-    println(io, "# D_n^(j0)(x) = int_0^x (L^n 1 - sum_{j<j0} lambda_j^n P_j 1); j0 = 1: G_n, j0 = 2: G_n - log2(1+x)")
-    println(io, "# sup_x |D_n^(j0) - F_n^(j0)| <= err_tail + err_modes, before rounding (GKWData.expansion_error)")
-    println(io, join(["n", "j0", "err_tail", "err_modes"], '\t'))
-    for n in NS, j0 in J0S
-        e = FNERR[(n, j0)]
-        println(io, join([n, j0, fmtrad(e.tail), fmtrad(e.modes)], '\t'))
-    end
-end
-open(joinpath(dd, "gkw_Fn_values.$SCRIPT$TAG.$HOST.tsv"), "w") do io
-    foreach(l -> println(io, "# ", l), stamp)
-    println(io, "# |D_n^(j0)(x) - value_mid| <= value_rad (GKWData.partial_distribution)")
-    println(io, join(["n", "j0", "x", "value_mid", "value_rad"], '\t'))
-    for (i, (n, j0, x)) in enumerate(cases)
-        println(io, join([n, j0, string(Float64(x)), fmtmid(FNVAL[i].mid), fmtrad(FNVAL[i].rad)], '\t'))
-    end
-end
+deposit_record("gkw_Fn_error", ["n", "j0", "err_tail", "err_modes"],
+    ([n, j0, fmtrad(FNERR[(n, j0)].tail), fmtrad(FNERR[(n, j0)].modes)] for n in NS for j0 in J0S);
+    notes = ["D_n^(j0)(x) = int_0^x (L^n 1 - sum_{j<j0} lambda_j^n P_j 1); j0 = 1: G_n, j0 = 2: G_n - log2(1+x)",
+             "sup_x |D_n^(j0) - F_n^(j0)| <= err_tail + err_modes, before rounding (GKWData.expansion_error)"])
+deposit_record("gkw_Fn_values", ["n", "j0", "x", "value_mid", "value_rad"],
+    ([n, j0, string(Float64(x)), fmtmid(FNVAL[i].mid), fmtrad(FNVAL[i].rad)]
+     for (i, (n, j0, x)) in enumerate(cases));
+    notes = ["|D_n^(j0)(x) - value_mid| <= value_rad (GKWData.partial_distribution)"])
 
 rows = Any[]
 push!(rows, summary_row("K_red", "exact", K_RED), summary_row("eps_K_red", "upper", eps_red),

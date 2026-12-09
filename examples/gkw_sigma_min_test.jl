@@ -99,21 +99,15 @@ Threads.@threads for i in eachindex(cases)
 end
 
 out = joinpath(DD, "$SCRIPT.$HOST.tsv")
-open(out, "w") do io
-    for l in split(header, '\n'); isempty(l) || println(io, startswith(l, "#") ? l : "# " * l); end
-    println(io, @sprintf("# wall clock %.1f s, %d Julia threads, %d BLAS threads", time() - T0,
-        Threads.nthreads(), BLAS.get_num_threads()))
-    println(io, "# floor: the run's certified lower bound of sigma_min(A_K - z) on the whole circle;",
-        " sigma_upper: certified upper bound at z; sigma_est: inverse iteration (estimate)")
-    println(io, "# r_over_kappa = r_j/||w_j||; overlap_v_x = |<v,x_j>|/||x_j||; overlap_u_w = |<u,w_j>|/||w_j||")
-    println(io, join(["j", "z", "circle_radius", "floor", "sigma_upper", "sigma_est", "iterations",
-        "r_over_kappa", "overlap_v_x", "overlap_u_w", "seconds"], '\t'))
-    for r in res
-        d = discs[r.j]
-        println(io, join([r.j, @sprintf("%.16e", Float64(r.z)), @sprintf("%.16e", Float64(d.radius)),
-            @sprintf("%.6e", d.floor), fmt_upper(Upper(r.σup)), @sprintf("%.6e", Float64(r.σ)), r.it,
-            @sprintf("%.6e", Float64(BigFloat(d.radius) / r.κ)), @sprintf("%.6f", Float64(r.ov)),
-            @sprintf("%.6f", Float64(r.ow)), @sprintf("%.1f", r.secs)], '\t'))
-    end
-end
+isfile(out) && rm(out)
+open_record(out, header * @sprintf("# wall clock %.1f s\n", time() - T0) *
+    "# floor: the run's certified lower bound of sigma_min(A_K - z) on the whole circle; " *
+    "sigma_upper: certified upper bound at z; sigma_est: inverse iteration (estimate)\n" *
+    "# r_over_kappa = r_j/||w_j||; overlap_v_x = |<v,x_j>|/||x_j||; overlap_u_w = |<u,w_j>|/||w_j||\n",
+    ["j", "z", "circle_radius", "floor", "sigma_upper", "sigma_est", "iterations", "r_over_kappa",
+     "overlap_v_x", "overlap_u_w", "seconds"])
+append_rows(out, ([r.j, string(r.z), string(BigFloat(discs[r.j].radius)), repr(discs[r.j].floor),
+    Upper(r.σup), @sprintf("%.6e", Float64(r.σ)), r.it,
+    @sprintf("%.6e", Float64(BigFloat(discs[r.j].radius) / r.κ)), @sprintf("%.6f", Float64(r.ov)),
+    @sprintf("%.6f", Float64(r.ow)), @sprintf("%.1f", r.secs)] for r in res))
 say("record: $out, wall clock $(round(time() - T0; digits = 1)) s")
