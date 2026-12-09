@@ -20,13 +20,14 @@ Plots = "91a5bcdd-55d7-5caf-9e0b-520d859cae80"
 
 [sources]
 CertifiedPseudospectra = {rev = "65092a6f3324f84d9b1b737c0c6da74a60ceb35c", url = "https://github.com/JuliaBallArithmetic/CertifiedPseudospectra.jl.git"}
-CertifiedRecords = {rev = "0a9259c890aecc4f200ae5a21a36576c9fcffed2", url = "https://github.com/orkolorko/CertifiedRecords.jl.git"}
+CertifiedRecords = {rev = "7a0126abf5654e24d2a2fdc42424976335b55335", url = "https://github.com/orkolorko/CertifiedRecords.jl.git"}
 
 [compat]
 ArbNumerics = "1.6.3"
 BallArithmetic = "0.4"
 CairoMakie = "0.15.6"
 CertifiedPseudospectra = "0.1"
+CertifiedRecords = "0.0.1"
 CodecZlib = "0.7.8"
 Distributed = "1.11.0"
 Downloads = "1"
