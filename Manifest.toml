@@ -221,8 +221,8 @@ weakdeps = ["Distributed"]
 
 [[deps.CertifiedRecords]]
 deps = ["HTTP", "JSON", "LinearAlgebra", "MD5", "Printf", "SHA"]
-git-tree-sha1 = "51c5a4175739ec75d3732eb688b853b4a52189d4"
-repo-rev = "7a0126abf5654e24d2a2fdc42424976335b55335"
+git-tree-sha1 = "2029ca4ab26dc6129ed258789189475ab45a7a2b"
+repo-rev = "ba3e55d"
 repo-url = "https://github.com/orkolorko/CertifiedRecords.jl.git"
 uuid = "a1382eeb-e40a-4ccf-aad2-2f06b8114ecb"
 version = "0.0.1-DEV"
