@@ -152,6 +152,13 @@ Wλ = let sel = findall(t -> abs(t) > R_EXT, ritz.θ)
     W = ritz.W[:, vcat(sel, sel .+ length(ritz.θ))]   # eigendirections keeps Re and Im columns
     W
 end
+# the whole cover of each circle (CircleTrace: every sample and every arc tested), kept in memory
+# by the stages that run the checks and cached apart from them (stages "exterior_trace",
+# "disc_traces"), so that the caches of runs from before the traces existed stay readable: a
+# continue run with no trace cached checks the circle again from the cached certificate and stops
+# if the floor differs from the one on record
+const EXT_TRACE = Dict{Int, CircleTrace}()
+const DISC_TRACE = Dict{Int, CircleTrace}()
 function trial(ks)
     Q = cached("frame_ks$ks"; reuse = MODE !== :scratch) do
         Q, info = two_sided_frame(Amul, Aadj, NN, R_EXT; ks, keig = false, extra = Wλ,
@@ -166,7 +173,9 @@ function trial(ks)
         # the counts from the diagonal of a Schur pair of the compression (SchurCount), carried to
         # A_K by the SVD floor on each circle
         sc = certify_split(LinOp(Ab), Q; far_bound = (gbar, abar), compression = :schur)
-        count, ok, chk = count_exterior(sc, R_EXT; circle_kw(sc)...)
+        t = CircleTrace()
+        count, ok, chk = count_exterior(sc, R_EXT; trace = t, circle_kw(sc)...)
+        EXT_TRACE[ks] = t
         (; gbar, abar, sc, count, ok, chk)
     end
     say(@sprintf("# trial ks = %d: dim Q = %d, ||G22|| <= %.3e, count outside |z| = R: %d, ok = %s",
@@ -210,7 +219,9 @@ discs = cached("discs") do
         λ = real(λG[j])
         dmin = minimum(abs(λ - λG[i]) for i in 1:NEIG if i != j; init = BigFloat(Inf))
         r = min(dmin, abs(λ) - Rext) * BigFloat(0.45)
-        d = certify_gkw_disc(sc, λ, r; eps_K = eps_red, B_norm = beta_red, CKW...)
+        t = CircleTrace()
+        d = certify_gkw_disc(sc, λ, r; eps_K = eps_red, B_norm = beta_red, trace = t, CKW...)
+        DISC_TRACE[j] = t
         (d.count_ok && d.count_AK == 1 && d.bridge_ok) || error("isolation failed for j = $j")
         say(@sprintf("  j = %2d: λ ≈ %+.16e, r = %.3e, α = %.2e, M_L = %.3e", j,
             Float64(real(λ)), Float64(r), d.alpha, d.resolvent_L))
@@ -220,6 +231,24 @@ discs = cached("discs") do
 end
 
 all(d -> iszero(imag(d.center)), discs) || error("a disc centre is not real")
+
+ext_trace = cached("exterior_trace") do
+    haskey(EXT_TRACE, KS) && return EXT_TRACE[KS]
+    t = CircleTrace()
+    _, _, chk = count_exterior(sc, R_EXT; trace = t, circle_kw(sc)...)
+    chk.floor == chk_ext.floor || error("the exterior circle checked again: floor $(chk.floor), on record $(chk_ext.floor)")
+    t
+end
+disc_traces = cached("disc_traces") do
+    map(enumerate(discs)) do (j, d)
+        haskey(DISC_TRACE, j) && return DISC_TRACE[j]
+        t = CircleTrace()
+        _, _, chk = count_disc(sc, d.center, d.radius; trace = t, CKW...)
+        chk.floor == d.floor || error("disc $j checked again: floor $(chk.floor), on record $(d.floor)")
+        say(@sprintf("  disc %d checked again: %d samples, floor %.6e", j, length(t.samples), chk.floor))
+        t
+    end
+end
 
 # ---------------------------------------------------------------------------- 3. tail
 tail = cached("tail") do
@@ -346,6 +375,34 @@ open(joinpath(dd, "gkw_tail.$SCRIPT$TAG.$HOST.tsv"), "w") do io
             ("Q1_norm", fmtrad(Q1)), ("Q_norm", fmtrad(Qn)), ("K", K_RED),
             ("precision_bits", BITS_RED), ("eps_K", fmtrad(eps_big)), ("beta_K", fmtrad(beta_red)))
         println(io, k, '\t', v)
+    end
+end
+
+# the cover of every circle: the samples (σ11 and σ22, certified lower bounds at the computed point
+# z = c + r cis(θ) of the circle in its own precision, and thm:assembly's floor at that point) and
+# the arcs tested (arc-wise lower bounds, floor and whether it passed; the accepted arcs cover the
+# circle and the least floor among them is the circle's); circle = j for disc j (centre and radius
+# in gkw_spectral_data), 0 for |z| = rho (gkw_tail). Float64 written in full (repr), read exactly.
+open(joinpath(dd, "gkw_circle_samples.$SCRIPT$TAG.$HOST.tsv"), "w") do io
+    foreach(l -> println(io, "# ", l), stamp)
+    println(io, "# gamma1 <= ", repr(Float64(sc.γ1, RoundUp)), ", gamma2 <= ", repr(Float64(sc.γ2, RoundUp)))
+    println(io, join(["circle", "theta", "sigma11_lo", "sigma22_lo", "floor_lo"], '\t'))
+    for (id, t) in vcat([(0, ext_trace)], collect(enumerate(disc_traces)))
+        for (θ, a11, a22) in t.samples
+            f, ok = assembly_floor(a11, a22, sc.γ1, sc.γ2)
+            println(io, join([id, repr(θ), repr(a11), repr(a22), repr(ok ? f : 0.0)], '\t'))
+        end
+    end
+end
+open(joinpath(dd, "gkw_circle_arcs.$SCRIPT$TAG.$HOST.tsv"), "w") do io
+    foreach(l -> println(io, "# ", l), stamp)
+    println(io, join(["circle", "theta_a", "theta_b", "depth", "sigma11_lo", "sigma22_lo", "floor_lo",
+        "accepted"], '\t'))
+    for (id, t) in vcat([(0, ext_trace)], collect(enumerate(disc_traces)))
+        for (θa, θb, dpt, l11, l22, f, ok) in t.arcs
+            println(io, join([id, repr(θa), repr(θb), dpt, repr(l11), repr(l22), repr(f),
+                ok ? "YES" : "NO"], '\t'))
+        end
     end
 end
 

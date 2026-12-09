@@ -93,6 +93,20 @@ Written by `examples/gkw_spectrum.jl` from the files above through `GKWData`, fo
 `value_mid`, `value_rad`, with ``\lvert D_n^{(j_0)}(x) - \texttt{value\_mid}\rvert \le
 \texttt{value\_rad}`` (`GKWData.partial_distribution`) at ``x = i/128``.
 
+## `gkw_circle_samples.tsv` and `gkw_circle_arcs.tsv`
+
+The whole cover of every circle certified by `examples/gkw_spectrum.jl` (CertifiedPseudospectra's
+`CircleTrace`): `circle` is ``j`` for the isolation circle ``\Gamma_j`` (centre and radius in
+`gkw_spectral_data`) and `0` for ``|z| = \rho`` (`gkw_tail`). In `gkw_circle_samples`, one row per
+point evaluated, ``z = c + r e^{i\theta}`` computed in the precision of the circle: `sigma11_lo`
+and `sigma22_lo` are certified lower bounds of ``\sigma_{\min}(G_{11} - z)`` and of
+``1/\lVert(G_{22} - z)^{-1}\rVert``, and `floor_lo` is thm:assembly's lower bound of
+``\sigma_{\min}(A_K - z)`` at that point, with the ``\gamma_1``, ``\gamma_2`` of the header (`0` where
+the hypothesis fails). In `gkw_circle_arcs`, one row per arc tested: the arc-wise lower bounds
+(endpoints minus the Lipschitz margin), the floor from them and whether it passed (`accepted`);
+the accepted arcs cover the circle, and the least `floor_lo` among them is the circle's floor.
+Every number is a Float64 written in full and read back exactly.
+
 ## Other files
 
 - `gkw_resolvent_certification.tsv`: the certification of each ``\Gamma_j``, as
