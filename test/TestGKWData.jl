@@ -106,6 +106,39 @@ end
         println("GKWData: F_1(1/2) = ", F)
     end
 
+    # The remainder in one space (prop:tail-one-space): a gkw_tail with M_A, beta_K and eps_K,
+    # under another name through `files`
+    for (name, eps) in (("gkw_tail.one.tsv", "1e-300"), ("gkw_tail.big_eps.tsv", "1e-10"))
+        open(joinpath(dir, name), "w") do io
+            println(io, "# schema: gkw-certified/2")
+            println(io, "key\tvalue")
+            println(io, "N\t50\nrho\t1.014211211094125e-21\nM_tail\t6.061705280481548e+41")
+            println(io, "Q1_norm\t6.138280910626505e-21\nQ_norm\t2.0")
+            println(io, "M_A\t1.0e+41\nbeta_K\t0.0603\neps_K\t", eps)
+        end
+    end
+    d1 = load_spectral_data(dir; precision = 1024, files = Dict("gkw_tail.tsv" => "gkw_tail.one.tsv"))
+    dI = load_spectral_data(dir; precision = 1024, files = Dict("gkw_tail.tsv" => "gkw_tail.big_eps.tsv"))
+    @test isnan(d.M_A) && d1.M_A == big"1.0e41"
+    setprecision(BigFloat, 1024) do
+        # η_N: item 1 is 50e-40, item 2 is below 1e-270, so the bound is √π ρ^{n+1} M_A ‖Q_N 1‖
+        # up to the η term, (β M_A + 1) η / ρ ≈ 1e-200, and the rounding
+        ρ, Q1 = d1.rho, d1.Q1_norm
+        for n in (1, 3)
+            t = tail_bound(d1, n)
+            ref = sqrt(big(pi)) * ρ^(n + 1) * d1.M_A * Q1
+            @test ref <= t <= ref * (1 + big"1e-100")
+            @test t < tail_bound(d, n)              # sharper than M_tail and 2π/√6 here
+        end
+        @test isinf(tail_bound(dI, 1))              # α_ρ ≥ 1
+        e = expansion_error(d1, 2, 2)
+        @test e.tail == tail_bound(d1, 2) && 0 < e.modes < 1e-38
+        F = distribution_function(d1, 1, 1 // 2)
+        @test (2 - 2 * log(big(2))) in F
+        @test F.rad < distribution_function(d, 1, 1 // 2).rad
+        @test isnan(expansion_error(load_spectral_data(:repo; precision = 512), 1, 1).tail)
+    end
+
     @test_throws ErrorException load_spectral_data(mktempdir())
 
     # Parsing of a Dataverse file listing.

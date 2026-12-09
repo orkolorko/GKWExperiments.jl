@@ -33,7 +33,7 @@ using LinearAlgebra
 using BallArithmetic
 
 export load_schur_pair, schur_pair_defects, triangular_eigvec_balls, schur_start_frame, SpectralCoefficient,
-    spectral_coefficient, normalized_eigenpair, ResidualProjector, residual_projector
+    spectral_coefficient, normalized_eigenpair, ResidualProjector, residual_projector, tail_projector_one
 
 """
     load_schur_pair(qfile, tfile, n) -> (Q, T)
@@ -336,6 +336,33 @@ function residual_projector(A::BallMatrix, x::AbstractVector, w1::AbstractVector
            BigFloat(Inf)
     lerr = ok ? up(() -> (τ + Mb * ρr * ρl) / den) : BigFloat(Inf)
     return ResidualProjector(λ, collect(xb), collect(wb), ρr, ρl, nx, nw, τ, perr, lerr, ok)
+end
+
+@doc raw"""
+    tail_projector_one(pairs) -> BigFloat
+
+An upper bound on ``\|Q_N\mathbf 1\|``, ``Q_N = I - \sum_{j\le N}P_j``, from the
+[`ResidualProjector`](@ref)s `pairs` of the ``N`` eigenvalues: with ``\hat P_j = \hat x_j\hat w_j^*``
+and ``\hat w_j^*\mathbf 1 = \overline{\hat w_{j,0}}`` (``\mathbf 1 \in \operatorname{Ran}\Pi_K``),
+```math
+\|Q_N\mathbf 1\| \le \Bigl\|\mathbf 1 - \sum_j \hat x_j\,\overline{\hat w_{j,0}}\Bigr\|
+  + \sum_j \|P_j - \hat P_j\|,
+```
+the first term in ball arithmetic from the balls `x` and `w`, the second from `proj_err`, with
+``\|\mathbf 1\| = 1``.
+"""
+function tail_projector_one(pairs)
+    up(f) = setrounding(f, BigFloat, RoundUp)
+    E = complex(BigFloat)
+    cb(b) = Ball(E(mid(b)), BigFloat(rad(b)))
+    n = length(first(pairs).x)
+    r = [Ball(E(k == 1 ? 1 : 0), zero(BigFloat)) for k in 1:n]
+    for rp in pairs
+        c = conj(cb(rp.w[1]))
+        r = [r[k] - cb(rp.x[k]) * c for k in 1:n]
+    end
+    return up(() -> sqrt(sum(abs(mid(b))^2 for b in r)) + sqrt(sum(rad(b)^2 for b in r)) +
+                    sum(rp.proj_err for rp in pairs))
 end
 
 end # module

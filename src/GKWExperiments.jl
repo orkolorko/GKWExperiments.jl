@@ -91,12 +91,7 @@ export assemble_gkw_ball, refine_frame, threaded_matvecs, far_block_bound, GKWDi
 include("SpectralCoefficients.jl")
 using .SpectralCoefficients
 export load_schur_pair, schur_pair_defects, triangular_eigvec_balls, schur_start_frame, SpectralCoefficient,
-    spectral_coefficient, normalized_eigenpair, ResidualProjector, residual_projector
-
-# The distribution functions G_n of the Gauss problem: spectral expansion and certified sup-norm error
-include("GaussKuzmin.jl")
-using .GaussKuzmin
-export GaussKuzminExpansion, gauss_kuzmin_expansion, tail_bound, mode_error, fn_sup_error, fn_values
+    spectral_coefficient, normalized_eigenpair, ResidualProjector, residual_projector, tail_projector_one
 
 # Newton-Kantorovich eigenpair certification (defect-based, single-space)
 include("NewtonKantorovichCertification.jl")
@@ -119,7 +114,8 @@ export collatz_upper_bound_L2_opnorm
 include("GKWData.jl")
 using .GKWData
 export SpectralData, Enclosure, GKW_DATAVERSE_DOI, GKW_SCHEMA
-export download_certified_data, load_spectral_data, is_certified_data, projection_coefficients
+export download_certified_data, load_spectral_data, is_certified_data, projection_coefficients,
+    expansion_error
 export deviation, distribution_function, partial_distribution, tail_bound
 export digit_probability, gauss_kuzmin, power_series, eigenfunction
 

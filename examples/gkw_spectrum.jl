@@ -20,11 +20,12 @@
 #   4. eigenvectors: a left frame by two_sided_frame on A_K^T in BigFloat, at the k_s and R of the
 #      search; right and left eigenvectors from the
 #      two compressions, and residual_projector (the residual lemma) for P_j and lambda_j;
-#   5. the distribution functions G_n(x) = int_0^x L^n 1 (GaussKuzmin): the expansion
-#      F_n^(j0)(x) = int_0^x sum_{j >= j0} lambda_j^n P_j 1 at x = 0, 1/128, ..., 1 in ball
-#      arithmetic, and the certified bound on its error in the sup norm on [0, 1], from the tail
-#      (prop:tail-one-space, with M_A) and the error of each computed lambda_j and P_j;
-#   6. the CertifiedRecords record, and the deposit files in schema gkw-certified/2.
+#   5. the deposit files in schema gkw-certified/2;
+#   6. the distribution functions G_n(x) = int_0^x L^n 1, from the deposit read back by GKWData:
+#      partial_distribution at x = 0, 1/128, ..., 1 and expansion_error, the bound on the error
+#      in the sup norm on [0, 1] (the tail by prop:tail-one-space with M_A, and the error of each
+#      computed lambda_j and P_j);
+#   7. the CertifiedRecords record.
 #
 # A run in mode `continue` or `recertify` writes its files with the mode in the name
 # (gkw_tail.gkw_spectrum.continue.<host>.tsv, ...), so that the files of the run from scratch
@@ -253,39 +254,33 @@ pairs = cached("eigenpairs") do
     out
 end
 
-# ---------------------------------------------------------------------------- 5. G_n
-# the n and j0 of the records, and the points x (exact in binary)
-const NS = vcat(0:10, [15, 20, 30, 50])
-const J0S = 1:6
-const XS = [BigFloat(i) / 128 for i in 0:128]
-GK = gauss_kuzmin_expansion(pairs; rho = Rext, M_A = M_A, beta_K = beta_red, eps_K = eps_red)
-say(@sprintf("G_n: ||Q_N 1|| <= %.3e, eta_N <= min(%.3e, %.3e) (items 1, 2), alpha_rho <= %.3e",
-    up(GK.Q1), up(GK.eta1), up(GK.eta2), up(GK.alpha)))
-FNERR = Dict((n, j0) => fn_sup_error(GK, n, j0) for n in NS, j0 in J0S)
-say("G_n: sup_x |D_n^(j0) - F_n^(j0)| <=  (j0 = 1: G_n; j0 = 2: G_n - log2(1 + x))")
-for n in NS
-    say(@sprintf("  n = %2d: j0 = 1: %.3e, j0 = 2: %.3e  (tail %.3e)", n, up(FNERR[(n, 1)][1]),
-        up(FNERR[(n, 2)][1]), up(FNERR[(n, 1)][2])))
-end
-t_fn = time()
-FNVAL = fn_values(GK, NS, J0S, XS)
-say(@sprintf("# G_n values: %.1f s", time() - t_fn))
-
-# ---------------------------------------------------------------------------- 6. output
-# normalisation of the schema: v̂ unit with v̂(1) > 0, û(v̂) = 1, so v̂ ⊗ û = x̂ ŵ*
+# ---------------------------------------------------------------------------- 5. deposit
+# normalisation of the schema: v̂ unit with v̂(1) > 0, û(v̂) = 1, so that v̂ ⊗ û = x̂ ŵ* up to the
+# rounding of the scaling, which δ bounds: with x̂ = xm, ŵ = wm (midpoints) and the scale s,
+# ||v û* − x̂ŵ*|| <= ||v − x̂/s|| ||û|| + (||v|| + ||v − x̂/s||) ||û − ŵ conj(s)||, in balls
 function normalise(rp)
     xm = BallArithmetic.mid.(rp.x); wm = BallArithmetic.mid.(rp.w)
     s = sign(real(xm[1])) * sqrt(sum(abs2, xm))
     v = xm / s
     u = wm * conj(s)                       # û* = conj(s) ŵ*
-    return v, u
+    E = Complex{BigFloat}
+    b(z) = Ball(E(z), zero(BigFloat))
+    nrm(bs) = setrounding(() -> sqrt(sum(abs(BallArithmetic.mid(q))^2 for q in bs)) +
+                                sqrt(sum(BallArithmetic.rad(q)^2 for q in bs)), BigFloat, RoundUp)
+    dv = nrm([b(v[k]) - b(xm[k]) / b(s) for k in eachindex(v)])
+    du = nrm([b(u[k]) - b(wm[k]) * conj(b(s)) for k in eachindex(u)])
+    nv, nu = nrm(b.(v)), nrm(b.(u))
+    δ = setrounding(() -> dv * nu + (nv + dv) * du, BigFloat, RoundUp)
+    return v, u, δ
 end
 eigdata = [normalise(rp) for rp in pairs]
 stamp = ["schema: gkw-certified/2", "K = $K_RED", "precision_bits = $BITS_RED",
     "GKWExperiments $COMMIT",
     "date $(now())", "host $HOST", "driver examples/$SCRIPT.jl"]
 fmtmid(x) = string(BigFloat(real(x)))
-fmtrad(x) = @sprintf("%.6e", Float64(x, RoundUp))
+# an upper bound: the least 7-digit decimal at least the bound (CertifiedRecords.fmt_upper); a
+# midpoint or an exact value: in full, read back exactly at precision_bits (GKWData)
+fmtrad(x) = fmt_upper(Upper(x))
 dd = joinpath(RUN, "data")
 open(joinpath(dd, "gkw_spectral_data.$SCRIPT$TAG.$HOST.tsv"), "w") do io
     foreach(l -> println(io, "# ", l), stamp)
@@ -293,16 +288,16 @@ open(joinpath(dd, "gkw_spectral_data.$SCRIPT$TAG.$HOST.tsv"), "w") do io
     println(io, join(["j", "lambda_mid", "lambda_rad", "circle_center", "circle_radius", "eps_K",
         "resolvent_sup_LK", "alpha", "resolvent_sup_L", "proj_err_L_LK", "proj_rad_L", "ell1_mid",
         "ell1_rad_finite", "P1_rad_L", "v_rad_finite", "v_rad_L", "ell1_sign_certified"], '\t'))
-    for (j, (rp, d, (v, u))) in enumerate(zip(pairs, discs, eigdata))
+    for (j, (rp, d, (v, u, δ))) in enumerate(zip(pairs, discs, eigdata))
         # the lemma bounds P − x̂ŵ* for the exact ŵ in the ball rp.w; the files carry its midpoint
         pe = setrounding(BigFloat, RoundUp) do
-            rp.proj_err + rp.nx * sqrt(sum(BallArithmetic.rad(b)^2 for b in rp.w))
+            rp.proj_err + rp.nx * sqrt(sum(BallArithmetic.rad(b)^2 for b in rp.w)) + δ
         end
         vrad = setrounding(() -> 2pe / (1 - pe), BigFloat, RoundUp)
         ell1 = conj(u[1])                  # û((x−1)^0)
         sgn = abs(real(ell1)) > pe ? "YES" : "NO"
         println(io, join([j, fmtmid(rp.lambda), fmtrad(rp.lambda_err), fmtmid(d.center),
-            fmtrad(d.radius), fmtrad(eps_red), fmtrad(d.resolvent_LK), fmtrad(d.alpha),
+            fmtmid(d.radius), fmtrad(eps_red), fmtrad(d.resolvent_LK), fmtrad(d.alpha),
             fmtrad(d.resolvent_L), "NaN", fmtrad(pe), fmtmid(ell1), "NaN", fmtrad(pe), "NaN",
             fmtrad(vrad), sgn], '\t'))
     end
@@ -320,44 +315,64 @@ for (name, vec) in (("gkw_eigenvectors", e -> e[1]), ("gkw_duals", e -> conj.(e[
         end
     end
 end
-# ||Q_N 1|| from the balls of x̂_j and ŵ_j (gauss_kuzmin_expansion); ||Q_N|| <= 1 + Σ ||x̂_j|| ||ŵ_j||
-# + Σ ||P_j − x̂_j ŵ_j*||, where ŵ_j includes its part on Ran(I − Π_K) (rp.nw)
-Q1 = GK.Q1
+# ||Q_N 1|| (tail_projector_one); ||Q_N|| <= 1 + Σ ||x̂_j|| ||ŵ_j|| + Σ ||P_j − x̂_j ŵ_j*||, where ŵ_j
+# includes its part on Ran(I − Π_K) (rp.nw)
+Q1 = tail_projector_one(pairs)
 Qn = setrounding(BigFloat, RoundUp) do
     1 + sum(rp.nx * rp.nw for rp in pairs) + sum(rp.proj_err for rp in pairs)
 end
 open(joinpath(dd, "gkw_tail.$SCRIPT$TAG.$HOST.tsv"), "w") do io
     foreach(l -> println(io, "# ", l), stamp)
     println(io, "key\tvalue")
-    for (k, v) in (("N", NEIG), ("rho", fmtrad(tail.rho)), ("M_tail", fmtrad(tail.M_tail)), ("M_A", fmtrad(M_A)),
+    for (k, v) in (("N", NEIG), ("rho", fmtmid(tail.rho)), ("M_tail", fmtrad(tail.M_tail)), ("M_A", fmtrad(M_A)),
             ("Q1_norm", fmtrad(Q1)), ("Q_norm", fmtrad(Qn)), ("K", K_RED),
-            ("precision_bits", BITS_RED), ("eps_K", fmtrad(eps_red)), ("beta_K", fmtrad(beta_red)),
-            ("alpha_rho", fmtrad(GK.alpha)), ("eta_N_item1", fmtrad(GK.eta1)),
-            ("eta_N_item2", fmtrad(GK.eta2)))
+            ("precision_bits", BITS_RED), ("eps_K", fmtrad(eps_red)), ("beta_K", fmtrad(beta_red)))
         println(io, k, '\t', v)
     end
 end
 
-# the sup-norm errors and the values of F_n^(j0); value_mid is written in full (BITS_RED bits), and
-# value_rad, the radius of the ball plus the sup-norm error, encloses D_n^(j0)(x)
+# ---------------------------------------------------------------------------- 6. G_n
+# G_n(x) = int_0^x L^n 1 and D_n^(j0)(x) = int_0^x (L^n 1 − Σ_{j<j0} λ_j^n P_j 1) (j0 = 2:
+# G_n − log2(1 + x)), from the deposit just written, read back by GKWData: partial_distribution
+# at x = i/128, and expansion_error, the bound on the sup over [0, 1] of the error before rounding
+const NS = vcat(0:10, [15, 20, 30, 50])
+const J0S = 1:6
+const XS = [i // 128 for i in 0:128]
+depfile(base) = (f = "$base.$SCRIPT$TAG.$HOST.tsv"; isfile(joinpath(dd, f)) ? f : "$base.$SCRIPT.$HOST.tsv")
+GD = load_spectral_data(dd; precision = BITS_RED,
+    files = Dict("$b.tsv" => depfile(b) for b in ("gkw_spectral_data", "gkw_eigenvectors",
+        "gkw_duals", "gkw_tail")))
+FNERR = Dict((n, j0) => expansion_error(GD, n, j0) for n in NS, j0 in J0S)
+say("G_n: sup_x |D_n^(j0) - F_n^(j0)| <= tail + modes  (j0 = 1: G_n; j0 = 2: G_n - log2(1 + x))")
+for n in NS
+    e1, e2 = FNERR[(n, 1)], FNERR[(n, 2)]
+    say(@sprintf("  n = %2d: j0 = 1: %s, j0 = 2: %s  (tail %s)", n, fmtrad(e1.tail + e1.modes),
+        fmtrad(e2.tail + e2.modes), fmtrad(e1.tail)))
+end
+t_fn = time()
+cases = [(n, j0, x) for n in NS for j0 in J0S for x in XS]
+FNVAL = Vector{Any}(undef, length(cases))
+Threads.@threads for i in eachindex(cases)
+    n, j0, x = cases[i]
+    FNVAL[i] = partial_distribution(GD, n, x, j0)
+end
+say(@sprintf("# G_n values: %.1f s", time() - t_fn))
 open(joinpath(dd, "gkw_Fn_error.$SCRIPT$TAG.$HOST.tsv"), "w") do io
     foreach(l -> println(io, "# ", l), stamp)
     println(io, "# D_n^(j0)(x) = int_0^x (L^n 1 - sum_{j<j0} lambda_j^n P_j 1); j0 = 1: G_n, j0 = 2: G_n - log2(1+x)")
-    println(io, "# sup_x |D_n^(j0) - F_n^(j0)| <= err_total = err_tail + err_modes")
-    println(io, join(["n", "j0", "err_total", "err_tail", "err_modes"], '\t'))
+    println(io, "# sup_x |D_n^(j0) - F_n^(j0)| <= err_tail + err_modes, before rounding (GKWData.expansion_error)")
+    println(io, join(["n", "j0", "err_tail", "err_modes"], '\t'))
     for n in NS, j0 in J0S
         e = FNERR[(n, j0)]
-        println(io, join([n, j0, fmtrad(e[1]), fmtrad(e[2]), fmtrad(e[3])], '\t'))
+        println(io, join([n, j0, fmtrad(e.tail), fmtrad(e.modes)], '\t'))
     end
 end
 open(joinpath(dd, "gkw_Fn_values.$SCRIPT$TAG.$HOST.tsv"), "w") do io
     foreach(l -> println(io, "# ", l), stamp)
-    println(io, "# |D_n^(j0)(x) - value_mid| <= value_rad")
+    println(io, "# |D_n^(j0)(x) - value_mid| <= value_rad (GKWData.partial_distribution)")
     println(io, join(["n", "j0", "x", "value_mid", "value_rad"], '\t'))
-    for n in NS, j0 in J0S, (i, x) in enumerate(XS)
-        b = FNVAL[(n, j0)][i]
-        r = setrounding(() -> BallArithmetic.rad(b) + FNERR[(n, j0)][1], BigFloat, RoundUp)
-        println(io, join([n, j0, string(Float64(x)), fmtmid(BallArithmetic.mid(b)), fmtrad(r)], '\t'))
+    for (i, (n, j0, x)) in enumerate(cases)
+        println(io, join([n, j0, string(Float64(x)), fmtmid(FNVAL[i].mid), fmtrad(FNVAL[i].rad)], '\t'))
     end
 end
 
@@ -367,11 +382,11 @@ push!(rows, summary_row("K_red", "exact", K_RED), summary_row("eps_K_red", "uppe
     summary_row("gamma1", "upper", sc.γ1), summary_row("gamma2", "upper", sc.γ2),
     summary_row("R_exterior", "exact", Rext), summary_row("count_outside_R", "count", cnt_ext),
     summary_row("M_tail", "upper", tail.M_tail),
-    summary_row("M_A", "upper", M_A), summary_row("Q1_norm", "upper", GK.Q1),
-    summary_row("eta_N_item1", "upper", GK.eta1), summary_row("eta_N_item2", "upper", GK.eta2),
-    summary_row("alpha_rho", "upper", GK.alpha))
+    summary_row("M_A", "upper", M_A), summary_row("Q1_norm", "upper", Q1))
 for n in NS, j0 in (1, 2)
-    push!(rows, summary_row("Fn_sup_err_n$(n)_j0$(j0)", "upper", FNERR[(n, j0)][1]))
+    e = FNERR[(n, j0)]
+    push!(rows, summary_row("Fn_sup_err_n$(n)_j0$(j0)", "upper",
+        setrounding(() -> e.tail + e.modes, BigFloat, RoundUp)))
 end
 for (j, rp) in enumerate(pairs)
     push!(rows, summary_row("lambda_$(j)_mid", "exact", real(BigFloat(real(rp.lambda)))),

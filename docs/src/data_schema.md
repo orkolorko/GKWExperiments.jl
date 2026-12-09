@@ -13,8 +13,9 @@ column name says which object is bounded, against what, and in which norm.
   truncation of size ``K+1``. ``P_j`` and ``P_{K,j}`` are the Riesz projectors of
   ``L`` and ``L_K`` for the excluding circle ``\Gamma_j``.
 - **Midpoints and radii.** A column ending in `_mid` holds a midpoint written in
-  full precision. A column ending in `_rad` holds a rigorous upper bound,
-  rounded up when written. The suffix `_L` means the bound is against the
+  full precision; read at the `precision_bits` of the header, it gives back the
+  midpoint exactly. A column ending in `_rad` holds a rigorous upper bound,
+  written as the least decimal of seven significant digits that is at least it. The suffix `_L` means the bound is against the
   object of the infinite-dimensional operator ``L``. The suffix `_finite` means
   it is against the object of ``L_K`` only, and is given for diagnostics.
 - **Normalisation.** ``\hat v_j`` is a unit coefficient vector, and its sign is
@@ -61,9 +62,15 @@ projectors, and they give ``\hat\ell_j(f)`` for any initial density ``f``.
 
 Key/value rows with header `key`, `value`. They bound the remainder of the
 expansion
-``L^n f = \sum_{j \le N} \lambda_j^n P_j f + R_N(n) f`` through
-``\lVert R_N(n) f\rVert \le \rho^{n+1} M_{\mathrm{tail}} \lVert Q_N f\rVert``,
-where ``Q_N = I - \sum_{j\le N} P_j``.
+``L^n f = \sum_{j \le N} \lambda_j^n P_j f + R_N(n) f``, ``Q_N = I - \sum_{j\le N} P_j``,
+in one of two ways. Through ``M_{\mathrm{tail}}``,
+``\lVert R_N(n) f\rVert \le \rho^{n+1} M_{\mathrm{tail}} \lVert Q_N f\rVert``. Through the
+resolvent of the matrix alone, when the file carries `M_A`, `beta_K` and `eps_K`
+(prop:tail-one-space of the paper; `GKWData.tail_bound` uses it then):
+``\lVert R_N(n) f\rVert \le \frac{\rho^{n+1}}{1-\alpha_\rho}\bigl(M_A\lVert Q_N f\rVert
++ \frac{\beta_K M_A + 1}{\rho}\,\eta_N(f)\bigr)``, with
+``\alpha_\rho = \varepsilon_K (M_A^2(1+\beta_K^2/\rho^2) + 1/\rho^2)^{1/2}`` and
+``\eta_N(f) \le \min(\sum_j e_j, \varepsilon_K \sum_j \lVert P_j f\rVert/\lvert\lambda_j\rvert)``.
 
 | key | meaning |
 |---|---|
@@ -72,7 +79,19 @@ where ``Q_N = I - \sum_{j\le N} P_j``.
 | `M_tail` | ``\sup_{\lvert z\rvert=\rho}\lVert (z - L)^{-1}\rVert`` |
 | `Q1_norm` | ``\lVert Q_N \mathbf 1\rVert`` |
 | `Q_norm` | ``\lVert Q_N\rVert`` (operator norm) |
-| `K`, `precision_bits`, `eps_K` | discretisation, arithmetic and ``\lVert L - L_K\rVert`` |
+| `M_A` | ``\sup_{\lvert z\rvert=\rho}\lVert (z - A_K)^{-1}\rVert``, the matrix alone |
+| `beta_K` | ``\lVert \Pi_K L (I - \Pi_K)\rVert`` |
+| `K`, `precision_bits`, `eps_K` | discretisation, arithmetic and ``\lVert L - \Pi_K L\rVert`` |
+
+## `gkw_Fn_error.tsv` and `gkw_Fn_values.tsv`
+
+Written by `examples/gkw_spectrum.jl` from the files above through `GKWData`, for
+``D_n^{(j_0)}(x) = \int_0^x (L^n\mathbf 1 - \sum_{j<j_0}\lambda_j^nP_j\mathbf 1)``
+(``j_0 = 1``: ``F_n``; ``j_0 = 2``: ``F_n(x) - \log_2(1+x)``). `gkw_Fn_error` has `n`, `j0`,
+`err_tail`, `err_modes`, whose sum bounds the error of the expansion in the supremum norm on
+``[0,1]`` before rounding (`GKWData.expansion_error`); `gkw_Fn_values` has `n`, `j0`, `x`,
+`value_mid`, `value_rad`, with ``\lvert D_n^{(j_0)}(x) - \texttt{value\_mid}\rvert \le
+\texttt{value\_rad}`` (`GKWData.partial_distribution`) at ``x = i/128``.
 
 ## Other files
 

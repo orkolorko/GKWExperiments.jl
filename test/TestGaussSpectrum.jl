@@ -72,27 +72,6 @@ using GenericLinearAlgebra
         @test abs(real(BallArithmetic.mid(e00)) - prod_ref) <= rp.proj_err + BallArithmetic.rad(e00) + 1e-25
         @test abs(F.T[p, p] - λ2) <= rp.lambda_err + 1e-16
         @test rp.lambda_err < 1e-7                 # first order in ε_48 ≈ 2.4e-8 (one-sided truncation)
-
-        # GaussKuzmin: ∫_0^x of 1 and of (t − 1), in balls
-        one_b(c) = Ball(Complex{BigFloat}(c), zero(BigFloat))
-        x = big"0.375"
-        I0 = GKWExperiments.GaussKuzmin._integral([one_b(1)], x)
-        I1 = GKWExperiments.GaussKuzmin._integral([one_b(0), one_b(1)], x)
-        @test abs(BallArithmetic.mid(I0) - x) <= BallArithmetic.rad(I0)
-        @test abs(BallArithmetic.mid(I1) - ((x - 1)^2 - 1) / 2) <= BallArithmetic.rad(I1) + 1e-70
-        # ∫_0^1 P_2 1 = 0 (Lebesgue measure is the left eigenvector for λ₁ = 1): the computed
-        # ∫_0^1 P̂_2 1 is within √π ‖P_2 − P̂_2‖ of 0
-        G = gauss_kuzmin_expansion([rp]; rho = 0.2, M_A = d2.resolvent_AK, beta_K = βK, eps_K = eps_K)
-        @test G.alpha < 1 && G.P1_norm[1] >= G.proj_err[1]
-        v = fn_values(G, [0, 1, 3], [1], [big"1.0", big"0.5"])
-        @test abs(BallArithmetic.mid(v[(0, 1)][1])) <= BallArithmetic.rad(v[(0, 1)][1]) + G.sqrtpi * G.proj_err[1]
-        @test abs(BallArithmetic.mid(v[(1, 1)][2]) - BallArithmetic.mid(v[(0, 1)][2]) * F.T[p, p]) <= 1e-60
-        tot, t, m = fn_sup_error(G, 3, 1)
-        @test tot >= t + m && t > 0 && m > 0
-        @test tail_bound(G, 4) < tail_bound(G, 3)
-        @test mode_error(G, 1, 0) == G.proj_err[1]
-        @test fn_sup_error(G, 3, 2)[3] == 0                # no mode with j ≥ 2
-        @test_throws ErrorException fn_values(G, [1], [1], [1.5])   # outside [0, 1]
     end
 end
 

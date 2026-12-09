@@ -24,7 +24,7 @@ export SpectralData, Enclosure, GKW_DATAVERSE_DOI, GKW_SCHEMA
 export download_certified_data, load_spectral_data, is_certified_data
 export deviation, distribution_function, partial_distribution, tail_bound
 export digit_probability, gauss_kuzmin, power_series, eigenfunction
-export projection_coefficients
+export projection_coefficients, expansion_error
 
 const GKW_DATAVERSE_DOI = "doi:10.7910/DVN/HKM3Y2"
 const DATAVERSE_SERVER = "https://dataverse.harvard.edu"
@@ -56,6 +56,10 @@ Spectral data of the GKW operator `L` on ``H^2(D_1)``, as read by
 - `rho`, `M_tail`, `Q1_norm`, `Q_norm`: the remainder satisfies
   ``\\|R_N(n) f\\| \\le \\rho^{n+1} M_{\\mathrm{tail}} \\|Q_N f\\|``, with
   ``\\|Q_N \\mathbf 1\\| \\le Q_1`` and ``\\|Q_N\\| \\le Q``.
+- `M_A`, `beta_K`, `eps_K`: ``M_A \\ge \\sup_{|z|=\\rho}\\|(z - A_K)^{-1}\\|``,
+  ``\\beta_K \\ge \\|\\Pi_KL(I-\\Pi_K)\\|``, ``\\varepsilon_K \\ge \\|L - \\Pi_KL\\|``, for the bound
+  of the remainder in one space (see [`tail_bound`](@ref)); `NaN` when the deposit does not
+  carry them, and then the bound through `M_tail` is used.
 - `certified`: whether the radii are rigorous (schema `gkw-certified/2`).
 """
 struct SpectralData
@@ -73,6 +77,9 @@ struct SpectralData
     M_tail::BigFloat
     Q1_norm::BigFloat
     Q_norm::BigFloat
+    M_A::BigFloat
+    beta_K::BigFloat
+    eps_K::BigFloat
     certified::Bool
     precision::Int
     source::String
@@ -177,18 +184,29 @@ function table(path)
     h = String.(rows[1])
     return Dict(h[i] => [r[i] for r in rows[2:end]] for i in eachindex(h))
 end
-bigcol(t, name) = haskey(t, name) ? parse.(BigFloat, t[name]) : error("column $name missing")
+bigcol(t, name, rd = x -> parse(BigFloat, x)) =
+    haskey(t, name) ? rd.(t[name]) : error("column $name missing")
 
 # Long format j, k, value -> matrix M[k+1, j].
-function long_matrix(path, N)
+function long_matrix(path, N, rd = x -> parse(BigFloat, x))
     rows = datarows(path)[2:end]
     K = maximum(parse(Int, r[2]) for r in rows) + 1
     M = zeros(BigFloat, K, N)
     for r in rows
         j, k = parse(Int, r[1]), parse(Int, r[2])
-        j <= N && (M[k+1, j] = parse(BigFloat, r[3]))
+        j <= N && (M[k+1, j] = rd(r[3]))
     end
     return M
+end
+
+# The `# precision_bits = p` line of a file's header, or `nothing`.
+function precision_of(path)
+    for l in eachline(path)
+        startswith(l, '#') || break
+        m = match(r"^#\s*precision_bits\s*=\s*(\d+)", l)
+        m === nothing || return parse(Int, m.captures[1])
+    end
+    return nothing
 end
 
 function integrate_coefficients(V::AbstractMatrix{BigFloat})
@@ -210,7 +228,7 @@ function legacy_tail()
 end
 
 """
-    load_spectral_data(dir; precision = 2048) -> SpectralData
+    load_spectral_data(dir; precision = 2048, files = Dict()) -> SpectralData
     load_spectral_data(:repo; precision = 1024) -> SpectralData
 
 Read the spectral data from a directory of downloaded files (see
@@ -218,33 +236,45 @@ Read the spectral data from a directory of downloaded files (see
 
 A directory must hold the `$(GKW_SCHEMA)` files `gkw_spectral_data.tsv`,
 `gkw_eigenvectors.tsv`, `gkw_tail.tsv` and optionally `gkw_duals.tsv`; they give
-certified radii. The repository files are read for their midpoints only, and
-every radius is `NaN`.
+certified radii. Their numbers are read at the `precision_bits` of the header of
+`gkw_spectral_data.tsv`, at which a midpoint written by the driver is read back exactly (a radius,
+written as a decimal at least the bound, is read back at least the bound), and then held at
+`precision`, which must not be smaller. `files` maps any of these names to another path, for the files of a run
+that carry its script and host in their names
+(`"gkw_tail.tsv" => "gkw_tail.gkw_spectrum.nighthawk.tsv"`). The repository files are read
+for their midpoints only, and every radius is `NaN`.
 """
-function load_spectral_data(dir::AbstractString; precision::Int = 2048)
+function load_spectral_data(dir::AbstractString; precision::Int = 2048,
+                            files::AbstractDict = Dict{String,String}())
+    path(name) = joinpath(dir, get(files, name, name))
     setprecision(BigFloat, precision) do
-        isfile(joinpath(dir, "gkw_spectral_data.tsv")) ||
-            error("no gkw_spectral_data.tsv in $dir: expected files in the $(GKW_SCHEMA) schema")
-        load_schema2(dir, precision)
+        isfile(path("gkw_spectral_data.tsv")) ||
+            error("no $(path("gkw_spectral_data.tsv")): expected files in the $(GKW_SCHEMA) schema")
+        load_schema2(dir, precision, path)
     end
 end
 
-function load_schema2(dir, precision)
-    sd = joinpath(dir, "gkw_spectral_data.tsv")
+function load_schema2(dir, precision, path)
+    sd = path("gkw_spectral_data.tsv")
     s = schema_of(sd)
     s == GKW_SCHEMA || error("$sd declares schema \"$s\", expected \"$(GKW_SCHEMA)\"")
+    pb = something(precision_of(sd), precision)
+    pb <= precision || error("precision = $precision is below the precision_bits = $pb of $sd")
+    rd(x) = BigFloat(BigFloat(x; precision = pb))     # exact at pb, then held at `precision`
     t = table(sd)
-    lambda = bigcol(t, "lambda_mid")
+    lambda = bigcol(t, "lambda_mid", rd)
     N = length(lambda)
-    V = long_matrix(joinpath(dir, "gkw_eigenvectors.tsv"), N)
-    du = joinpath(dir, "gkw_duals.tsv")
-    U = isfile(du) ? long_matrix(du, N) : zeros(BigFloat, 0, N)
-    tail = Dict(String(r[1]) => parse(BigFloat, r[2]) for r in datarows(joinpath(dir, "gkw_tail.tsv"))[2:end])
-    SpectralData(lambda, bigcol(t, "lambda_rad"), bigcol(t, "ell1_mid"), bigcol(t, "P1_rad_L"),
-                 bigcol(t, "proj_rad_L"), bigcol(t, "v_rad_L"), bigcol(t, "circle_radius"),
+    V = long_matrix(path("gkw_eigenvectors.tsv"), N, rd)
+    du = path("gkw_duals.tsv")
+    U = isfile(du) ? long_matrix(du, N, rd) : zeros(BigFloat, 0, N)
+    tail = Dict(String(r[1]) => rd(r[2]) for r in datarows(path("gkw_tail.tsv"))[2:end])
+    opt(k) = get(tail, k, big(NaN))
+    SpectralData(lambda, bigcol(t, "lambda_rad", rd), bigcol(t, "ell1_mid", rd), bigcol(t, "P1_rad_L", rd),
+                 bigcol(t, "proj_rad_L", rd), bigcol(t, "v_rad_L", rd), bigcol(t, "circle_radius", rd),
                  V, integrate_coefficients(V), U,
                  tail["rho"], tail["M_tail"], tail["Q1_norm"], tail["Q_norm"],
-                 true, precision, "Dataverse $(GKW_DATAVERSE_DOI) ($(GKW_SCHEMA)), files in $dir")
+                 opt("M_A"), opt("beta_K"), opt("eps_K"),
+                 true, precision, "$(GKW_SCHEMA), files in $dir")
 end
 
 function load_spectral_data(src::Symbol; precision::Int = 1024)
@@ -260,7 +290,7 @@ function load_spectral_data(src::Symbol; precision::Int = 1024)
         rho, M, Q1 = legacy_tail()
         SpectralData(lambda, nans(N), ell, nans(N), nans(N), nans(N), nans(N),
                      V, integrate_coefficients(V), zeros(BigFloat, 0, N), rho, M, Q1, big(NaN),
-                     false, precision, "repository data/ (eigenfunctions from K = 512, not certified)")
+                     big(NaN), big(NaN), big(NaN), false, precision, "repository data/ (eigenfunctions from K = 512, not certified)")
     end
 end
 
@@ -302,10 +332,12 @@ big_x(x) = BigFloat(x)   # Rational inputs such as 1//3 are rounded once, at ful
 gamma_m(m, p) = (u = ldexp(BigFloat(1), -p); m * u / (1 - m * u))
 inflate(r, p) = r * (1 + ldexp(BigFloat(1), 20 - p))
 
-# sup over x in [0,1] of the norm of f ↦ ∫_0^x f on H^2(D_1): with
-# w_k(x) = ((x-1)^{k+1} - (-1)^{k+1})/(k+1), |w_k| ≤ 2/(k+1), so
-# |∫_0^x f| ≤ ‖f‖ (Σ_k 4/(k+1)^2)^{1/2} = ‖f‖ · 2π/√6.
-c_int() = 2 * big(pi) / sqrt(big(6))
+# sup over x in [0,1] of the norm of f ↦ ∫_0^x f on H^2(D_1): for f = Σ_k f_k (t-1)^k,
+# |∫_0^x f| ≤ ∫_0^1 |f| ≤ ‖f‖_{L^2(0,1)}, and ‖f‖²_{L^2(0,1)} = Σ_{j,k} f_j f_k (-1)^{j+k}/(j+k+1)
+# (∫_0^1 (t-1)^m dt = (-1)^m/(m+1)), a quadratic form of the Hilbert matrix conjugated by
+# diag((-1)^k), whose norm on ℓ² is at most π (Hilbert's inequality); so |∫_0^x f| ≤ √π ‖f‖.
+# (The bound used before, Σ_k |f_k| 2/(k+1) ≤ ‖f‖ 2π/√6, is 1.45 times larger.)
+c_int() = sqrt(big(pi))
 
 # An initial density, given by its coefficients in (x-1)^k (exact), and what
 # the expansion needs from it: ℓ̂_j(f), the H^2(D_1) error e_j of
@@ -345,18 +377,62 @@ function mode_error(d::SpectralData, n, j, a, e)
     return dl * (abs(a) + e) + l^n * e
 end
 
+# ‖L^n Q_N f‖ ≤ ρ^{n+1} C(f): C from prop:tail-one-space when the deposit carries M_A, β_K and
+# ε_K, C = M_tail ‖Q_N f‖ otherwise; Inf when α_ρ ≥ 1 or some |λ_j| is not bounded away from 0.
+function tail_constant(d::SpectralData, dd)
+    isnan(d.M_A) && return d.M_tail * dd.Qf
+    N = length(d.lambda)
+    ρ, MA, β, ε = d.rho, d.M_A, d.beta_K, d.eps_K
+    α = ε * sqrt(MA^2 * (1 + β^2 / ρ^2) + 1 / ρ^2)
+    α < 1 || return big(Inf)
+    lamlo = [abs(d.lambda[j]) - d.lambda_radius[j] for j in 1:N]
+    all(>(0), lamlo) || return big(Inf)
+    η1 = sum(dd.err)
+    η2 = ε * sum((abs(dd.ell[j]) * sqrt(sum(abs2, view(d.V, :, j))) + dd.err[j]) / lamlo[j] for j in 1:N)
+    return (MA * dd.Qf + (β * MA + 1) / ρ * min(η1, η2)) / (1 - α)
+end
+
 """
     tail_bound(d, n; density = nothing) -> BigFloat
 
-Bound on ``\\sup_{x\\in[0,1]} |\\int_0^x R_N(n) f|`` for the remainder of the
-expansion of ``L^n f`` (``f = \\mathbf 1`` by default):
-``\\frac{2\\pi}{\\sqrt 6}\\, \\rho^{n+1} M_{\\mathrm{tail}} \\|Q_N f\\|``.
+Bound on ``\\sup_{x\\in[0,1]} |\\int_0^x L^nQ_N f|`` for the remainder of the expansion of
+``L^n f`` (``f = \\mathbf 1`` by default): ``\\sqrt\\pi\\,\\rho^{n+1} C``, with
+``\\sqrt\\pi`` the norm of ``f \\mapsto \\int_0^x f`` from ``H^2(D_1)`` to ``L^\\infty(0,1)``
+(Hilbert's inequality) and, when the deposit carries ``M_A``, ``\\beta_K``, ``\\varepsilon_K``,
+```math
+C = \\frac{1}{1-\\alpha_\\rho}\\Bigl(M_A\\|Q_Nf\\| + \\frac{\\beta_K M_A + 1}{\\rho}\\,\\eta_N(f)\\Bigr),
+\\quad \\alpha_\\rho = \\varepsilon_K\\Bigl(M_A^2\\bigl(1 + \\tfrac{\\beta_K^2}{\\rho^2}\\bigr) + \\tfrac{1}{\\rho^2}\\Bigr)^{1/2},
+```
+``\\eta_N(f) \\le \\min\\bigl(\\sum_j e_j,\\ \\varepsilon_K\\sum_j(|\\hat\\ell_j(f)|\\|\\hat v_j\\| + e_j)/(|\\hat\\lambda_j| - r_{\\lambda,j})\\bigr)``,
+``e_j \\ge \\|P_jf - \\hat\\ell_j(f)\\hat v_j\\|``: prop:tail-one-space of the paper (draft,
+`GKW1/sections/resolvent-bounds.tex`, branch `claude/project-thread-e4djgu`), for ``f`` a
+polynomial of degree at most ``K``. Its hypotheses, ``N`` simple eigenvalues of ``L`` outside
+``|z| = \\rho`` and that circle in the resolvent set of ``A_K``, are what the driver
+`examples/gkw_spectrum.jl` certifies. Without ``M_A`` (older deposits), ``C = M_{\\mathrm{tail}}\\|Q_Nf\\|``.
 `NaN` for data that are not certified.
 """
 tail_bound(d::SpectralData, n::Integer; density = nothing) = withprec(d) do
     d.certified || return big(NaN)
     dd = density_data(d, density)
-    inflate(c_int() * d.rho^(n + 1) * d.M_tail * dd.Qf, precision(BigFloat))
+    inflate(c_int() * d.rho^(n + 1) * tail_constant(d, dd), precision(BigFloat))
+end
+
+"""
+    expansion_error(d, n, j0; density = nothing) -> (tail, modes)
+
+The two parts of the bound on ``\\sup_{x\\in[0,1]}`` of the error of
+[`partial_distribution`](@ref) before rounding: `tail` is [`tail_bound`](@ref), `modes`
+is ``\\sqrt\\pi\\sum_{j\\ge j_0}`` of the ``H^2(D_1)`` error of each term (see
+[`deviation`](@ref)). `NaN` for data that are not certified.
+"""
+function expansion_error(d::SpectralData, n::Integer, j0::Integer; density = nothing)
+    withprec(d) do
+        d.certified || return (tail = big(NaN), modes = big(NaN))
+        dd = density_data(d, density)
+        m = sum((mode_error(d, n, j, dd.ell[j], dd.err[j]) for j in j0:length(d.lambda));
+                init = zero(BigFloat))
+        (tail = tail_bound(d, n; density), modes = inflate(c_int() * m, precision(BigFloat)))
+    end
 end
 
 """
@@ -413,8 +489,8 @@ give ``e_j \\ge \\|P_j f - \\hat\\ell_j(f) \\hat v_j\\|``: the column `P1_rad_L`
 for ``f = \\mathbf 1``, and `proj_rad_L` times ``\\|f\\|`` otherwise. With
 ``\\delta_j = (|\\hat\\lambda_j| + r_{\\lambda,j})^n - |\\hat\\lambda_j|^n``, the
 ``j``-th term is off by at most ``\\delta_j(|\\hat\\ell_j(f)| + e_j) + |\\hat\\lambda_j|^n e_j``.
-Integration from 0 to ``x \\in [0,1]`` has norm at most ``2\\pi/\\sqrt 6`` on
-``H^2(D_1)``. To this are added [`tail_bound`](@ref) and a bound on the
+Integration from 0 to ``x \\in [0,1]`` has norm at most ``\\sqrt\\pi`` from
+``H^2(D_1)`` to ``L^\\infty(0,1)``. To this are added [`tail_bound`](@ref) and a bound on the
 rounding errors of the evaluation.
 """
 deviation(d::SpectralData, n::Integer, x; density = nothing) =
@@ -508,7 +584,7 @@ function power_series(d::SpectralData, n::Integer; tol = big(10)^-30)
         if !d.certified
             return (coefficients = [Enclosure(c[k+1], big(NaN)) for k in 0:deg], truncation = big(NaN))
         end
-        R = d.rho^(n + 1) * d.M_tail * d.Q1_norm          # ‖R_N(n) 1‖ in H^2(D_1)
+        R = d.rho^(n + 1) * tail_constant(d, density_data(d, nothing))   # ‖R_N(n) 1‖ in H^2(D_1)
         g = gamma_m(4N + 50, p)
         rad(k) = inflate((k == 0 ? big(pi) / sqrt(big(6)) : 1 / big(k)) * (err + R) +
                          g * (absum[k+1] + abs(c[k+1])) + 4 * eps(abs(c[k+1]) + ldexp(BigFloat(1), -k)), p)
