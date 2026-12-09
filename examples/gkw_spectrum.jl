@@ -178,11 +178,16 @@ KS, best, hist = depth_search(trial; k0, kmax = KSMAX)
 say("# depth search: ks = $KS, trials $(first.(hist))")
 KS >= 0 || error("the depth search reached the cap ks = $KSMAX")
 Q, sc = best.Q, best.sc
-eps_red = up(GKWExperiments._arb_to_float64_upper(compute_Δ(K_RED; N = N_SPLIT)))
+# ε_K >= ||L − L_K||, the Arb enclosure of compute_Δ rounded up: eps_big in BigFloat (midpoint +
+# radius, RoundUp) for the residual lemma and the tail file read by GKWData; eps_red, its Float64
+# upper bound, for the disc and circle certificates, where it does not limit the radii
+Δ_red = compute_Δ(K_RED; N = N_SPLIT)
+eps_big = GKWExperiments._arb_to_bigfloat_upper(Δ_red)
+eps_red = up(GKWExperiments._arb_to_float64_upper(Δ_red))
 beta_red = up(GKWExperiments._arb_to_float64_upper(compute_beta_K(K_RED; N = N_SPLIT)))
 say(@sprintf("K = %d: ||G22|| <= %.3e, ||A|| <= %.6f, gamma1 <= %.3e, gamma2 <= %.3e, alpha <= %.3e",
     K_RED, sc.gbar, sc.abar, sc.γ1, sc.γ2, sc.α))
-say(@sprintf("eps_K <= %.3e, beta_K <= %.6f", eps_red, beta_red))
+say(@sprintf("eps_K <= %.3e (Float64 %.3e), beta_K <= %.6f", eps_big, eps_red, beta_red))
 
 # ---------------------------------------------------------------------------- 2. isolation
 model_eigs(G, M) = eigen(Matrix{Complex{BigFloat}}(BallArithmetic.mid(M)) \
@@ -241,8 +246,8 @@ end
 # the residual lemma integrates 1/(z − λ̂) over Γ_j = {|z − c_j| = r_j}: it needs λ̂ inside Γ_j,
 # |λ̂ − c_j| < r_j (checked, rounding up), and sup_Γ ||(z − L)^{-1}|| |z − λ̂|^{-1} r_j <=
 # M_j r_j/(r_j − |λ̂ − c_j|), which is the M passed. (The stage "eigenpairs" of runs before this
-# change passed M_j alone.)
-pairs = cached("eigenpairs_centred") do
+# change passed M_j alone; the stage "eigenpairs_centred" passed the Float64 ε_K.)
+pairs = cached("eigenpairs_centred_epsbig") do
     Am = BallArithmetic.mid(Ab)
     Atm = Matrix(transpose(Am))
     El = eigen(Matrix{Complex{BigFloat}}(W' * W) \ Matrix{Complex{BigFloat}}(W' * (Atm * W)))
@@ -258,7 +263,7 @@ pairs = cached("eigenpairs_centred") do
         Mj = setrounding(BigFloat, RoundUp) do
             BigFloat(d.resolvent_L) * r / setrounding(() -> r - dist, BigFloat, RoundDown)
         end
-        rp = residual_projector(Ab, x, conj.(w), λ̂; eps_K = eps_red, beta_K = beta_red, M = Mj)
+        rp = residual_projector(Ab, x, conj.(w), λ̂; eps_K = eps_big, beta_K = beta_red, M = Mj)
         rp.ok || error("the residual lemma failed for j = $j")
         say(@sprintf("  j = %2d: |λ - λ̂| <= %.3e, ||P - x̂ŵ*|| <= %.3e, ρ_r = %.2e, ρ_l = %.2e",
             j, Float64(rp.lambda_err), Float64(rp.proj_err), Float64(rp.rho_r), Float64(rp.rho_l)))
@@ -339,7 +344,7 @@ open(joinpath(dd, "gkw_tail.$SCRIPT$TAG.$HOST.tsv"), "w") do io
     println(io, "key\tvalue")
     for (k, v) in (("N", NEIG), ("rho", fmtmid(tail.rho)), ("M_tail", fmtrad(tail.M_tail)), ("M_A", fmtrad(M_A)),
             ("Q1_norm", fmtrad(Q1)), ("Q_norm", fmtrad(Qn)), ("K", K_RED),
-            ("precision_bits", BITS_RED), ("eps_K", fmtrad(eps_red)), ("beta_K", fmtrad(beta_red)))
+            ("precision_bits", BITS_RED), ("eps_K", fmtrad(eps_big)), ("beta_K", fmtrad(beta_red)))
         println(io, k, '\t', v)
     end
 end
@@ -391,6 +396,7 @@ end
 
 rows = Any[]
 push!(rows, summary_row("K_red", "exact", K_RED), summary_row("eps_K_red", "upper", eps_red),
+    summary_row("eps_K_red_big", "upper", eps_big),
     summary_row("beta_K_red", "upper", beta_red), summary_row("gbar", "upper", sc.gbar),
     summary_row("gamma1", "upper", sc.γ1), summary_row("gamma2", "upper", sc.γ2),
     summary_row("R_exterior", "exact", Rext), summary_row("count_outside_R", "count", cnt_ext),
