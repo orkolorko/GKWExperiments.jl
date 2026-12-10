@@ -35,7 +35,7 @@ Result of certifying GKW eigenvalues and projecting the constant function onto e
 struct GKWEigenCertificationResult
     block_schur::RigorousBlockSchurResult
     projections_of_one::Vector{BallVector}
-    projection_coefficients::Vector{Ball{Float64, ComplexF64}}
+    projection_coefficients::Vector{<:Ball}
     gkw_matrix::BallMatrix
     s_parameter::ComplexF64
     discretization_size::Int
@@ -139,10 +139,10 @@ is represented as the unit vector e_1 = [1, 0, 0, ..., 0].
 """
 function project_constant_function(P::BallMatrix, K::Int)
     # Construct the constant function in monomial basis: e_1 = [1, 0, 0, ..., 0]
-    one_vec_center = zeros(ComplexF64, K + 1)
-    one_vec_center[1] = one(ComplexF64)
-    one_vec_radius = zeros(Float64, K + 1)
-    one_vec = BallVector(one_vec_center, one_vec_radius)
+    NT = eltype(BallArithmetic.mid(P))
+    one_vec_center = zeros(NT, K + 1)
+    one_vec_center[1] = one(NT)
+    one_vec = BallVector(one_vec_center, zeros(real(NT), K + 1))
 
     # Project: P * e_1
     return P * one_vec
@@ -150,49 +150,35 @@ end
 
 
 """
-    compute_cluster_projector(block_schur::RigorousBlockSchurResult, cluster_idx::Int)
+    compute_cluster_projector(block_schur::RigorousBlockSchurResult, A::BallMatrix, cluster_idx::Int)
 
-Compute the spectral projector for a single cluster from the block Schur decomposition.
+The spectral projector of `A` for one cluster of the block Schur decomposition, from
+`BallArithmetic.compute_spectral_projector_schur` on the Schur pair `(Q, T)` of `block_schur`:
+`P_T = [I Y; 0 0]` with `T₁₁Y − YT₂₂ = T₁₂` and `P = Q P_T Q*`. Without a resolvent bound on a
+separating contour the returned ball encloses the projector of the nearby matrix `Q T Q*`, not that
+of `A` (see that routine's docstring).
 
-The projector P_k projects onto the invariant subspace corresponding to cluster k.
-In the Schur basis, this is simply a block of the identity; we transform back to
-the original coordinates via P_k = Q * P_schur_k * Q'.
-
-# Arguments
-- `block_schur`: Result from `rigorous_block_schur`
-- `cluster_idx`: Index of the cluster (1-indexed)
-
-# Returns
-- `BallMatrix`: The spectral projector for the specified cluster
+This replaces `Q E Q*` with `E` the identity on the cluster, which is the orthogonal projection
+onto the span of those Schur vectors and equals the spectral projector only when `T` is block
+diagonal.
 """
-function compute_cluster_projector(block_schur::RigorousBlockSchurResult, cluster_idx::Int)
-    n = size(block_schur.A, 1)
+function compute_cluster_projector(block_schur::RigorousBlockSchurResult, A::BallMatrix, cluster_idx::Int)
     clusters = block_schur.clusters
-
     1 <= cluster_idx <= length(clusters) ||
         throw(BoundsError("cluster_idx $cluster_idx out of range 1:$(length(clusters))"))
-
-    cluster = clusters[cluster_idx]
-
-    # Build projector in Schur basis: P_schur has I in the cluster block, 0 elsewhere
-    P_schur_c = zeros(ComplexF64, n, n)
-    P_schur_r = zeros(Float64, n, n)
-    P_schur_c[cluster, cluster] .= Matrix{ComplexF64}(I, length(cluster), length(cluster))
-    P_schur = BallMatrix(P_schur_c, P_schur_r)
-
-    # Transform back to original coordinates: P = Q * P_schur * Q'
-    Q = block_schur.Q
-    Q_adj = BallMatrix(adjoint(mid(Q)), adjoint(rad(Q)))
-
-    return Q * P_schur * Q_adj
+    Qm = BallArithmetic.mid(block_schur.Q)
+    Tm = BallArithmetic.mid(block_schur.T)
+    istriu(Tm) || throw(ArgumentError("the Schur form of block_schur is not upper triangular"))
+    res = compute_spectral_projector_schur(A, clusters[cluster_idx]; schur_data = (Qm, Tm),
+                                           verify_idempotency = false)
+    return res.projector
 end
 
 
 """
     certify_gkw_eigenspaces(s::ArbComplex{P};
                             K::Int=64,
-                            num_clusters::Union{Int,Nothing}=nothing,
-                            hermitian::Bool=false) where {P}
+                            num_clusters::Union{Int,Nothing}=nothing) where {P}
 
 Certify eigenvalue clusters of the GKW transfer operator and compute rigorous
 projections of the constant function 1 onto each eigenspace.
@@ -207,7 +193,6 @@ Uses BallArithmetic.jl's rigorous block Schur decomposition (Miyajima VBD) to:
 - `K::Int=64`: Discretization size (matrix is (K+1) × (K+1))
 - `num_clusters::Union{Int,Nothing}=nothing`: If specified, only compute projections
   for the first `num_clusters` clusters (sorted by the VBD ordering)
-- `hermitian::Bool=false`: Whether to treat the matrix as Hermitian
 
 # Returns
 [`GKWEigenCertificationResult`](@ref) containing the block Schur decomposition,
@@ -228,14 +213,13 @@ println("Cluster intervals: ", result.block_schur.vbd_result.cluster_intervals)
 println("P₁(1) leading coeff = ", result.projection_coefficients[1])
 
 # Verification bounds
-println("Residual norm: ", result.block_schur.residual_norm)
-println("Orthogonality defect: ", result.block_schur.orthogonality_defect)
+println("Projected residual norm: ", result.block_schur.projected_residual_norm)
+println("Inverse defect: ", result.block_schur.inverse_defect_norm)
 ```
 """
 function certify_gkw_eigenspaces(s::ArbComplex{P};
                                   K::Int=64,
-                                  num_clusters::Union{Int,Nothing}=nothing,
-                                  hermitian::Bool=false) where {P}
+                                  num_clusters::Union{Int,Nothing}=nothing) where {P}
     @assert K >= 1 "K must be at least 1"
 
     # Step 1: Build GKW matrix with ArbNumerics precision
@@ -246,7 +230,7 @@ function certify_gkw_eigenspaces(s::ArbComplex{P};
     A = arb_to_ball_matrix(M_arb)
 
     # Step 3: Compute rigorous block Schur decomposition using VBD
-    block_schur = rigorous_block_schur(A; hermitian=hermitian)
+    block_schur = rigorous_block_schur(A)
 
     # Step 4: Determine how many clusters to process
     total_clusters = length(block_schur.clusters)
@@ -254,11 +238,11 @@ function certify_gkw_eigenspaces(s::ArbComplex{P};
 
     # Step 5: Compute spectral projectors and project constant function for each cluster
     projections = Vector{BallVector}()
-    coefficients = Vector{Ball{Float64, ComplexF64}}()
+    coefficients = Ball[]
 
     for i in 1:clusters_to_process
         # Compute projector for this cluster
-        P_i = compute_cluster_projector(block_schur, i)
+        P_i = compute_cluster_projector(block_schur, A, i)
 
         # Project the constant function
         proj_vec = project_constant_function(P_i, K)
@@ -294,8 +278,8 @@ function Base.show(io::IO, result::GKWEigenCertificationResult)
     bs = result.block_schur
     println(io, "Block Schur decomposition:")
     println(io, "  Number of clusters: $(length(bs.clusters))")
-    println(io, "  Residual norm ‖A - QTQ'‖: $(bs.residual_norm)")
-    println(io, "  Orthogonality defect ‖Q'Q - I‖: $(bs.orthogonality_defect)")
+    println(io, "  Projected residual ‖Q⁻¹(AQ - QT)‖: $(bs.projected_residual_norm)")
+    println(io, "  Inverse defect ‖Q⁻¹Q - I‖: $(bs.inverse_defect_norm)")
     println(io, "")
 
     println(io, "Cluster information:")

@@ -3,14 +3,14 @@
 
 Polynomial manipulation utilities for eigenvalue certification.
 Provides functions for polynomial evaluation, convolution, scaling,
-powers, deflation, and change of basis.
+powers, and change of basis.
 """
 module Polynomials
 
-using BallArithmetic.CertifScripts: polyconv
+using CertifiedPseudospectra.CertifScripts: polyconv
 
 export polyconv, polyval, polyval_derivative, poly_scale, polypow
-export deflation_polynomial, coeffs_about_c_from_about_0, coeffs_about_0_from_about_c
+export coeffs_about_c_from_about_0, coeffs_about_0_from_about_c
 
 """
     polyval(coeffs, x)
@@ -84,30 +84,6 @@ function polypow(coeffs::AbstractVector, n::Integer)
         result = polyconv(result, coeffs)
     end
     return result
-end
-
-"""
-    deflation_polynomial(zeros, λ_tgt; q::Int=1)
-
-Return coefficients `c` of p(x) = (α * P(x))^q where
-P(x) = ∏(1 - x/ζᵢ) zeros out the given `zeros`,
-and α is chosen so that p(λ_tgt) = 1.
-
-This is used to deflate already-certified eigenvalues when
-certifying subsequent eigenvalues.
-"""
-function deflation_polynomial(zeros::AbstractVector, λ_tgt; q::Int = 1)
-    isempty(zeros) && return [one(typeof(λ_tgt))]
-    # build P(x) = ∏ (1 - x/ζ)
-    T = promote_type(map(typeof, zeros)..., typeof(λ_tgt))
-    P = T[one(T)]
-    for ζ in zeros
-        P = polyconv(P, T[one(T), -one(T) / T(ζ)])  # 1 - x/ζ
-    end
-    # scale so that α P(λ_tgt) = 1  → α = 1 / P(λ_tgt)
-    α = inv(polyval(P, T(λ_tgt)))
-    p1 = poly_scale(P, α)
-    return polypow(p1, q)
 end
 
 """

@@ -3,7 +3,7 @@ module GKWDiscretization
 using ArbNumerics
 # We assume ArbZeta (with hurwitz_zeta) is in the parent package:
 # include("ArbZeta.jl") is done elsewhere; here we import its symbol.
-import ..ArbZeta: hurwitz_zeta
+import ..ArbZeta: hurwitz_zeta, hurwitz_zeta_2
 
 export zeta_shift_table_on_circle, values_Ls_fk_from_table!,
        coeffs_from_boundary, build_Ls_matrix_arb, gkw_matrix_direct,
@@ -150,9 +150,8 @@ function gkw_matrix_direct(s::ArbComplex{P}; K::Int=20, prec::Int=P) where {P}
 
     # Cache ζ(2s + t, 2) for all t = 0..2K
     ζtab = Vector{ArbComplex{P}}(undef, 2K + 1)
-    two = ArbComplex{P}(2)
     for t in 0:2K
-        ζtab[t+1] = hurwitz_zeta(2*s + ArbComplex{P}(t), two; prec=prec)
+        ζtab[t+1] = hurwitz_zeta_2(2*s + ArbComplex{P}(t); prec=prec)
     end
 
     # Precompute factorials in Arb to avoid repeated conversions
@@ -203,19 +202,40 @@ function gkw_matrix_direct_fast(s::ArbComplex{P}; K::Int=20, prec::Int=P,
                                  poch_extra_bits::Int=128) where {P}
     @assert K ≥ 0
     M = Matrix{ArbComplex{P}}(undef, K+1, K+1)
+    ζtab, R = gkw_direct_tables(s; K = K, prec = prec, poch_extra_bits = poch_extra_bits)
+    @info "  gkw_matrix_direct_fast: assembling matrix (threaded=$threaded)..."
+    if threaded
+        Threads.@threads for k in 0:K
+            gkw_direct_column!(M, k, K, R, ζtab)
+        end
+    else
+        for k in 0:K
+            gkw_direct_column!(M, k, K, R, ζtab)
+        end
+    end
+    return M
+end
 
-    # Step 1: Cache ζ(2s + t, 2) for all t = 0..2K  [O(K) Hurwitz zeta calls]
+"""
+    gkw_direct_tables(s::ArbComplex{P}; K, prec = P, poch_extra_bits = 128) -> (ζtab, R)
+
+The two tables of [`gkw_matrix_direct_fast`](@ref): `ζtab[t+1] = ζ(2s + t, 2)` for `t = 0..2K`
+([`hurwitz_zeta_2`](@ref)), and `R[j+1, ℓ+1] = (2s + j)_ℓ / ℓ!` for `j, ℓ = 0..K`, built by the
+recurrence `R[j, ℓ+1] = R[j, ℓ] (2s + j + ℓ)/(ℓ + 1)` at `P + poch_extra_bits` bits so that the
+rounding of the K recurrence steps stays below the working precision.
+"""
+function gkw_direct_tables(s::ArbComplex{P}; K::Int, prec::Int = P,
+                           poch_extra_bits::Int = 128) where {P}
+    # Step 1: ζ(2s + t, 2) for all t = 0..2K  [O(K) zeta calls]
     ζtab = Vector{ArbComplex{P}}(undef, 2K + 1)
-    two = ArbComplex{P}(2)
-    @info "  gkw_matrix_direct_fast: computing $(2K+1) Hurwitz zeta values..."
+    @info "  gkw_matrix_direct_fast: computing $(2K+1) Hurwitz zeta values (zeta(s) - 1)..."
     for t in 0:2K
-        ζtab[t+1] = hurwitz_zeta(2*s + ArbComplex{P}(t), two; prec=prec)
+        ζtab[t+1] = hurwitz_zeta_2(2*s + ArbComplex{P}(t); prec=prec)
     end
 
-    # Step 2: Precompute Pochhammer/factorial table at higher precision  [O(K²) mults]
-    # R[j+1, ℓ+1] = (2s + j)_ℓ / ℓ!
-    # Stored in HP = P + poch_extra_bits to avoid rounding accumulation
-    # across K recurrence steps.  Only rounded to P when read during assembly.
+    # Step 2: Pochhammer/factorial table at higher precision  [O(K²) mults]
+    # R[j+1, ℓ+1] = (2s + j)_ℓ / ℓ!, stored in HP = P + poch_extra_bits and rounded to P only
+    # when read during assembly.
     HP = P + poch_extra_bits
     @info "  gkw_matrix_direct_fast: building $(K+1)×$(K+1) Pochhammer table at $HP-bit precision..."
     R = Matrix{ArbComplex{HP}}(undef, K+1, K+1)
@@ -228,35 +248,30 @@ function gkw_matrix_direct_fast(s::ArbComplex{P}; K::Int=20, prec::Int=P,
             R[j+1, ℓ+2] = R[j+1, ℓ+1] * (sj + ArbComplex{HP}(ℓ)) / ArbComplex{HP}(ℓ+1)
         end
     end
+    return ζtab, R
+end
 
-    # Step 3: Assemble matrix [O(K³) mults]
-    # M[ℓ+1, k+1] = (-1)^(k+ℓ) ∑_{j=0}^k (-1)^j C(k,j) R[j+1,ℓ+1] ζtab[j+ℓ+1]
-    # R entries are rounded from HP → P at point of use.
-    @info "  gkw_matrix_direct_fast: assembling matrix (threaded=$threaded)..."
+"""
+    gkw_direct_column!(M, k, K, R, ζtab; col = k + 1)
 
-    function assemble_column!(M, k, K, R, ζtab)
-        binoms_k = [ArbReal{P}(binomial(big(k), j)) for j in 0:k]
-        for ℓ in 0:K
-            acc = ArbComplex{P}(0)
-            sgn_kl = isodd(k + ℓ) ? ArbReal{P}(-1) : ArbReal{P}(1)
-            @inbounds for j in 0:k
-                sgn_j = isodd(j) ? ArbReal{P}(-1) : ArbReal{P}(1)
-                Rjℓ = ArbComplex{P}(R[j+1, ℓ+1])    # round HP → P here
-                term  = ArbComplex{P}(sgn_kl * sgn_j) * binoms_k[j+1] * Rjℓ * ζtab[j+ℓ+1]
-                acc  += term
-            end
-            M[ℓ+1, k+1] = acc
+Column `k` (0-based) of the matrix of [`gkw_matrix_direct_fast`](@ref) into `M[:, col]`:
+`M[ℓ+1, k+1] = (-1)^(k+ℓ) ∑_{j=0}^k (-1)^j C(k,j) R[j+1,ℓ+1] ζtab[j+ℓ+1]`, `ℓ = 0..K`, with the
+tables of [`gkw_direct_tables`](@ref); the entries of `R` are rounded to the precision of `M`
+where they are read. O(K²) multiplications.
+"""
+function gkw_direct_column!(M::AbstractMatrix{ArbComplex{P}}, k::Integer, K::Integer, R,
+                            ζtab; col::Integer = k + 1) where {P}
+    binoms_k = [ArbReal{P}(binomial(big(k), j)) for j in 0:k]
+    for ℓ in 0:K
+        acc = ArbComplex{P}(0)
+        sgn_kl = isodd(k + ℓ) ? ArbReal{P}(-1) : ArbReal{P}(1)
+        @inbounds for j in 0:k
+            sgn_j = isodd(j) ? ArbReal{P}(-1) : ArbReal{P}(1)
+            Rjℓ = ArbComplex{P}(R[j+1, ℓ+1])    # round HP → P here
+            term  = ArbComplex{P}(sgn_kl * sgn_j) * binoms_k[j+1] * Rjℓ * ζtab[j+ℓ+1]
+            acc  += term
         end
-    end
-
-    if threaded
-        Threads.@threads for k in 0:K
-            assemble_column!(M, k, K, R, ζtab)
-        end
-    else
-        for k in 0:K
-            assemble_column!(M, k, K, R, ζtab)
-        end
+        M[ℓ+1, col] = acc
     end
     return M
 end

@@ -9,14 +9,15 @@
 #   → Riesz projector error bounds (~ 10⁻⁸⁰)
 #
 # Mathematical framework:
-#   Stage 1: α₁ = ε_{K_low} · ‖R_{A_{K_low}}(z)‖ < 1 on Γ_j
-#     ⟹ M_∞ := ‖R_{L_r}(z)‖ ≤ ‖R_{A_{K_low}}(z)‖ / (1 - α₁)
+#   Stage 1: with L_K = Π_K L the one-sided truncation and N(z) the bound of
+#     lem:one-sided-resolvent on ‖R_{L_K}(z)‖ built from ‖R_{A_{K_low}}(z)‖,
+#     α₁ = ε_{K_low} · N(z) < 1 on Γ_j  ⟹  M_∞ := ‖R_{L_r}(z)‖ ≤ N(z) / (1 - α₁)
 #
 #   Transfer to K_high:
-#     ‖R_{A_{K_high}}(z)‖ ≤ M_∞ / (1 - M_∞ · ε_{K_high})
+#     ‖R_{L_{K_high}}(z)‖ ≤ M_∞ / (1 - M_∞ · ε_{K_high})
 #
 #   Riesz projector error:
-#     ‖P_{L_r}(Γ) - P_{A_{K_high}}(Γ)‖ ≤ (|Γ|/2π) · ‖R_{A_{K_high}}‖² · ε_{K_high} / (1 - α_high)
+#     ‖P_{L_r}(Γ) - P_{L_{K_high}}(Γ)‖ ≤ (|Γ|/2π) · ‖R_{L_{K_high}}‖² · ε_{K_high} / (1 - α_high)
 
 using GKWExperiments
 using ArbNumerics
@@ -78,6 +79,7 @@ C2_float = _arb_to_float64_upper(C2_arb)
 @info "Computing ε_{K_low} for K=$K_LOW..."
 eps_K_low_arb = compute_Δ(K_LOW; N=N_SPLITTING)
 eps_K_low = _arb_to_float64_upper(eps_K_low_arb)
+beta_K_low = _arb_to_float64_upper(compute_beta_K(K_LOW; N=N_SPLITTING))   # ‖Π_K L(I − Π_K)‖ ≤ β_K
 @info "  ε_{$K_LOW} ≤ $eps_K_low"
 
 @info "Computing ε_{K_high} for K=$K_HIGH..."
@@ -162,67 +164,17 @@ for i in 1:eigenvalues_to_process
 
     resolvent_Ak = cert_data.resolvent_original
 
-    # Compute α₁ = ε_{K_low} · resolvent_Ak (rigorous upper bound)
-    alpha1 = setrounding(Float64, RoundUp) do
-        eps_K_low * resolvent_Ak
-    end
-
-    is_certified = alpha1 < 1.0
+    # Stage 1 on the one-sided truncation L_K = Π_K L (lem:one-sided-resolvent):
+    # N(z) from ‖R_{A_{K_low}}‖, ‖B‖ ≤ β_{K_low}, |z| ≥ |λ_center| − circle_radius; α₁ = ε_{K_low} N(z)
+    zmin = Float64(abs(big(λ_center)) - big(circle_radius), RoundDown)
+    resolvent_LK = one_sided_resolvent_bound(resolvent_Ak, beta_K_low, zmin)   # ‖B‖ ≤ β_{K_low}
+    M_inf, is_certified = certified_resolvent_bound(resolvent_LK, eps_K_low)
+    _, alpha1 = resolvent_bridge_condition(resolvent_LK, eps_K_low)
 
     if is_certified
-        # M_∞ = resolvent_Ak / (1 - α₁) (rigorous upper bound)
-        denom = setrounding(Float64, RoundDown) do
-            1.0 - alpha1
-        end
-        M_inf = setrounding(Float64, RoundUp) do
-            resolvent_Ak / denom
-        end
-
-        @info "  CERTIFIED: α₁ = $(@sprintf("%.4e", alpha1)), ‖R‖ = $(@sprintf("%.4f", resolvent_Ak)), M_∞ = $(@sprintf("%.4f", M_inf)) [$(round(dt, digits=1))s]"
+        @info "  CERTIFIED: α₁ = $(@sprintf("%.4e", alpha1)), ‖R_A‖ = $(@sprintf("%.4f", resolvent_Ak)), N = $(@sprintf("%.4f", resolvent_LK)), M_∞ = $(@sprintf("%.4f", M_inf)) [$(round(dt, digits=1))s]"
     else
-        M_inf = Inf
-        @warn "  NOT CERTIFIED: α₁ = $(@sprintf("%.4e", alpha1)) ≥ 1, ‖R‖ = $(@sprintf("%.4f", resolvent_Ak)) [$(round(dt, digits=1))s]"
-
-        # Try deflation fallback for clustered eigenvalues
-        if i > 1
-            certified_eigs = [r.lambda_center for r in stage1_results if r.is_certified]
-            if !isempty(certified_eigs)
-                @info "  Attempting deflation with $(length(certified_eigs)) certified eigenvalues..."
-                try
-                    defl_result = certify_eigenvalue_deflation(
-                        A_low, λ_center, certified_eigs;
-                        K=K_LOW, N=N_SPLITTING, q=1,
-                        image_circle_radius=0.5,
-                        image_circle_samples=CIRCLE_SAMPLES,
-                        method=:direct)
-
-                    if defl_result.is_certified
-                        @info "  DEFLATION CERTIFIED: radius = $(@sprintf("%.4e", defl_result.eigenvalue_radius))"
-                        # We still need M_inf for the transfer — run resolvent on a larger circle
-                        larger_radius = circle_radius * 2
-                        circle2 = CertificationCircle(λ_center, larger_radius; samples=CIRCLE_SAMPLES)
-                        cert_data2 = run_certification(A_low, circle2)
-                        resolvent_Ak = cert_data2.resolvent_original
-                        alpha1 = setrounding(Float64, RoundUp) do
-                            eps_K_low * resolvent_Ak
-                        end
-                        if alpha1 < 1.0
-                            denom = setrounding(Float64, RoundDown) do
-                                1.0 - alpha1
-                            end
-                            M_inf = setrounding(Float64, RoundUp) do
-                                resolvent_Ak / denom
-                            end
-                            is_certified = true
-                            circle_radius = larger_radius
-                            @info "  Re-certified on larger circle: α₁ = $(@sprintf("%.4e", alpha1)), M_∞ = $(@sprintf("%.4f", M_inf))"
-                        end
-                    end
-                catch e
-                    @warn "  Deflation failed: $(typeof(e))"
-                end
-            end
-        end
+        @warn "  NOT CERTIFIED: α₁ = $(@sprintf("%.4e", alpha1)) ≥ 1, ‖R_A‖ = $(@sprintf("%.4f", resolvent_Ak)), N = $(@sprintf("%.4f", resolvent_LK)) [$(round(dt, digits=1))s]"
     end
 
     push!(stage1_results, Stage1Result(i, λ_center, circle_radius, resolvent_Ak, alpha1, M_inf, is_certified))

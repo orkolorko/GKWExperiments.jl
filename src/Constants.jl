@@ -13,9 +13,8 @@ using BallArithmetic: Ball, BallMatrix, svd_bound_L2_opnorm
 
 import ..ArbZeta: hurwitz_zeta
 
-export compute_C2, compute_Δ, is_certified
-export h2_whiten, power_opnorms, lr_power_bounds_from_Ak
-export poly_bridge_constant_powers_from_coeffs, poly_perturbation_bound_powers_from_coeffs
+export compute_C2, compute_beta_K, compute_Δ, is_certified
+export h2_whiten
 export _arb_to_float64_upper, _arb_to_bigfloat_upper
 
 # ============================================================================
@@ -47,6 +46,43 @@ function compute_C2(N::Integer)
     tail = hurwitz_zeta(ArbComplex(3) / 2, a)   # ζ(3/2, N-1/2)
     factor = sqrt(2 + 2 / a)
     return acc + factor * tail
+end
+
+@doc raw"""
+    compute_beta_K(K::Integer; N::Integer = 1000)
+
+An upper bound ``\beta_K \ge \|\Pi_K L (I - \Pi_K)\|_{H^2(D_1)}``, the norm of the block ``B`` of the
+one-sided truncation in lem:one-sided-resolvent:
+
+```math
+\beta_K = \sum_{n=1}^{N-1} \frac{\sqrt{2n+1}}{n^2}\Bigl(\frac{n+1}{n+2}\Bigr)^{K+1}
+         + \sqrt{2 + 1/N}\,\zeta(3/2, N).
+```
+
+Proof. ``\|B\| \le \|L(I - \Pi_K)\|``. A function of ``\operatorname{Ran}(I - \Pi_K)`` is
+``f = (w-1)^{K+1} g`` with ``\|g\| = \|f\|`` in ``H^2(D_1)`` (a shift of the Taylor coefficients at
+``1``), and ``Lf = \sum_n \psi_n\,(\tau_n - 1)^{K+1}\,(g\circ\tau_n)`` with ``\tau_n(w) = 1/(n+w)``,
+``\psi_n(w) = (n+w)^{-2}``. On ``D_1``, ``\operatorname{Re} w > 0``, so ``|\psi_n| \le n^{-2}``; and
+``u = w + n`` ranges over the disc ``|u - (n+1)| < 1``, which ``u \mapsto 1 - 1/u`` maps onto a disc
+symmetric about the real axis with real diameter ``[(n-1)/n, (n+1)/(n+2)]``, so
+``\sup_{D_1}|\tau_n - 1| = (n+1)/(n+2)``. Multiplication by a bounded holomorphic function has norm
+at most its supremum on ``H^2(D_1)``, and ``\|g\circ\tau_n\|_{H^2(D_1)} \le
+\|g\circ\tau_n\|_{H^2(D_{3/2})} \le \sqrt{2n+1}\,\|g\|_{H^2(D_1)}`` (`lem:comp-norm`; the restriction
+``H^2(D_{3/2}) \to H^2(D_1)`` has norm at most ``1``). Summing gives the series; for ``n \ge N`` the
+factor ``((n+1)/(n+2))^{K+1} \le 1`` is dropped and ``\sqrt{2n+1}/n^2 \le \sqrt{2 + 1/N}\,n^{-3/2}``,
+whose sum is ``\sqrt{2 + 1/N}\,\zeta(3/2, N)``. Evaluated in Arb, like [`compute_C2`](@ref).
+"""
+function compute_beta_K(K::Integer; N::Integer = 1000)
+    K >= 0 || throw(ArgumentError("K must be ≥ 0"))
+    N >= 1 || throw(ArgumentError("N must be ≥ 1"))
+    acc = ArbComplex(0)
+    for n in 1:(N - 1)
+        nn = ArbComplex(n)
+        acc += sqrt(2 * nn + 1) / nn^2 * ((nn + 1) / (nn + 2))^(K + 1)
+    end
+    NN = ArbComplex(N)
+    tail = hurwitz_zeta(ArbComplex(3) / 2, NN)     # ζ(3/2, N)
+    return acc + sqrt(2 + 1 / NN) * tail
 end
 
 """
@@ -102,167 +138,34 @@ function h2_whiten(A::AbstractMatrix, r::Real)
 end
 
 # ============================================================================
-# Power Norm Bounds for Polynomial Perturbation Analysis (Section 9)
-# ============================================================================
-
-"""
-    power_opnorms(B::BallMatrix, L::Integer)
-
-Compute rigorous upper bounds on ``\\|B^ℓ\\|_2`` for ``ℓ = 0, 1, \\ldots, L``.
-
-Returns a vector `norms` where `norms[ℓ+1]` bounds ``\\|B^ℓ\\|_2``.
-The matrix `B` should already be whitened if H²(D_r) norms are needed.
-"""
-function power_opnorms(B::BallMatrix, L::Integer)
-    N = size(B, 1)
-    @assert size(B, 2) == N "Matrix must be square"
-    T = eltype(B.c)
-    RT = real(T)
-    norms = zeros(Ball{RT, RT}, L + 1)
-    norms[1] = Ball(one(RT))              # ‖B⁰‖ = 1
-    L == 0 && return norms
-    P = BallMatrix(Matrix{T}(I, N, N))    # B⁰
-    for ℓ in 1:L
-        P = P * B
-        norms[ℓ + 1] = svd_bound_L2_opnorm(P)
-    end
-    return norms
-end
-
-"""
-    lr_power_bounds_from_Ak(alpha::AbstractVector, ε::Real)
-
-Compute binomial bounds ``β_m ≤ \\|L_r^m\\|`` for ``m = 0, 1, \\ldots, L``
-using the telescoping identity:
-
-```math
-\\beta_m = \\sum_{t=0}^m \\binom{m}{t} \\varepsilon^t \\alpha_{m-t}
-```
-
-where `alpha[ℓ+1] = ‖A_k^ℓ‖_{(r)}` and `ε = ‖L_r - A_k‖_{(r)}`.
-"""
-function lr_power_bounds_from_Ak(alpha::AbstractVector, ε::Real)
-    T = promote_type(eltype(alpha), typeof(ε))
-    L = length(alpha) - 1
-    beta = zeros(T, L + 1)
-    beta[1] = one(T)                              # m=0
-    for m in 1:L
-        s = zero(T)
-        εm = one(T)
-        # accumulate Σ_{t=0}^m binom(m,t) ε^t α_{m-t}
-        for t in 0:m
-            s += binomial(m, t) * εm * T(alpha[m - t + 1])
-            εm *= T(ε)
-        end
-        beta[m + 1] = s
-    end
-    return beta
-end
-
-"""
-    poly_bridge_constant_powers_from_coeffs(c, Ak; r::Real, εr::Real)
-
-Compute the bridge constant ``\\mathcal{C}_r^{pow}`` for polynomial perturbation
-bounds from Section 9 of the reference:
-
-```math
-\\mathcal{C}_r^{pow} = \\sum_{j \\geq 1} |a_j| \\sum_{\\ell=0}^{j-1} \\alpha_\\ell \\beta_{j-1-\\ell}
-```
-
-where `c = [a₀, a₁, ..., aₐ]` are polynomial coefficients,
-`Ak` is the discretization matrix, `r` is the Hardy space radius,
-and `εr = ‖L_r - A_k‖_{(r)}` is the discretization error.
-
-Returns `(Cr, α, β, s)` where:
-- `Cr` is the bridge constant
-- `α[ℓ+1] = ‖A_k^ℓ‖_{(r)}`
-- `β[m+1]` bounds `‖L_r^m‖_{(r)}`
-- `s[k+1] = (α ⋆ β)_k` is the discrete convolution
-"""
-function poly_bridge_constant_powers_from_coeffs(c::AbstractVector, Ak::AbstractMatrix;
-        r::Real, εr::Real)
-    B = BallMatrix(h2_whiten(Ak, r))
-    d = length(c) - 1                   # degree
-    L = max(0, d - 1)
-    α = power_opnorms(B, L)             # α[ℓ+1] = ‖A_k^ℓ‖_{(r)}
-    β = lr_power_bounds_from_Ak(α, εr)
-    # discrete convolution s[k+1] = Σ_{ℓ=0}^k α[ℓ+1] β[k-ℓ+1], for k=0..L
-    s = zeros(promote_type(eltype(α), eltype(β)), L + 1)
-    for k in 0:L
-        t = zero(eltype(s))
-        for ℓ in 0:k
-            t += α[ℓ + 1] * β[k - ℓ + 1]
-        end
-        s[k + 1] = t
-    end
-    # sum over j≥1 (skip constant term c[1])
-    Cr = zero(eltype(s))
-    for j in 1:d
-        aj = abs(c[j + 1])           # coeff of x^j
-        aj == 0 && continue
-        Cr += aj * s[j]              # uses s_{j-1} (index j)
-    end
-    return (Cr, α, β, s)
-end
-
-"""
-    poly_perturbation_bound_powers_from_coeffs(c, Ak; r::Real, εr::Real)
-
-Compute the polynomial perturbation bound ``\\varepsilon_r \\cdot \\mathcal{C}_r^{pow}``.
-
-Returns `(bound, Cr, α, β, s)` where `bound = |εr| * Cr`.
-"""
-function poly_perturbation_bound_powers_from_coeffs(c, Ak; r::Real, εr::Real)
-    Cr, α, β, s = poly_bridge_constant_powers_from_coeffs(c, Ak; r = r, εr = εr)
-    return (abs(εr) * Cr, Cr, α, β, s)
-end
-
-# ============================================================================
 # Rigorous Arb → Float64 / BigFloat upper bounds
 # ============================================================================
 
 """
     _arb_to_float64_upper(x)
 
-Convert an ArbReal ball to a rigorous Float64 upper bound.
-
-Returns `midpoint(x) + radius(x) + conversion_error`, converted to Float64
-with upward rounding. The conversion error accounts for the precision lost
-when truncating the Arb midpoint to Float64.
+A Float64 upper bound for the real ball `x` (an ArbReal, or the real part of an ArbComplex):
+[`_arb_to_bigfloat_upper`](@ref) rounded upward to Float64. A positive bound below the smallest
+Float64 becomes `nextfloat(0.0)`, never `0.0`.
 """
-function _arb_to_float64_upper(x)
-    x_real = real(x)
-    mid_arb = ArbNumerics.midpoint(x_real)
-    rad_arb = ArbNumerics.radius(x_real)
+_arb_to_float64_upper(x) = Float64(_arb_to_bigfloat_upper(x), RoundUp)
 
-    mid_f64 = Float64(mid_arb)
-    rad_f64 = Float64(rad_arb)
-
-    # Conversion error: |mid_arb - mid_f64|
-    mid_big = parse(BigFloat, string(mid_arb))
-    conv_err = Float64(abs(mid_big - BigFloat(mid_f64)))
-
-    # Rigorous upper bound
-    setrounding(Float64, RoundUp) do
-        mid_f64 + rad_f64 + conv_err
-    end
-end
+_arb_bits(::ArbReal{P}) where {P} = P
 
 """
     _arb_to_bigfloat_upper(x)
 
-Convert an ArbReal ball to a rigorous BigFloat upper bound.
-
-Returns `midpoint(x) + radius(x)` converted to BigFloat with upward rounding.
-At matching precision (BigFloat ≥ Arb), the midpoint conversion is exact and
-no conversion error needs to be tracked.
+A BigFloat upper bound for the real ball `x`, at the current BigFloat precision:
+`midpoint(x) + radius(x)` with upward rounding. The midpoint and radius are read into BigFloat at
+the precision of `x` plus 64 bits, where the conversion is exact, so only the final sum rounds.
 """
 function _arb_to_bigfloat_upper(x)
     x_real = real(x)
-    mid_bf = BigFloat(ArbNumerics.midpoint(x_real))
-    rad_bf = BigFloat(ArbNumerics.radius(x_real))
+    m, r = setprecision(BigFloat, _arb_bits(x_real) + 64) do
+        BigFloat(ArbNumerics.midpoint(x_real)), BigFloat(ArbNumerics.radius(x_real))
+    end
     setrounding(BigFloat, RoundUp) do
-        mid_bf + rad_bf
+        m + r
     end
 end
 

@@ -8,13 +8,31 @@ using BallArithmetic
 
     @testset "resolvent_bridge_condition" begin
         # Small-gain condition: α = ε · R < 1 (strict inequality)
-        @test resolvent_bridge_condition(10.0, 0.05) == (true, 0.5)
+        ok, α = resolvent_bridge_condition(10.0, 0.05)
+        @test ok && 0.5 <= α <= nextfloat(0.5)     # rounded up, so never below the exact product
         @test resolvent_bridge_condition(10.0, 0.1)[1] == false    # α = 1.0, fails strict inequality
         @test resolvent_bridge_condition(10.0, 0.2)[1] == false    # α > 1
 
         # Edge cases
         @test resolvent_bridge_condition(0.0, 1.0) == (true, 0.0)
         @test resolvent_bridge_condition(1e10, 1e-12)[1] == true
+    end
+
+    @testset "one_sided_resolvent_bound" begin
+        # L_K = [A B; 0 0]: N(z) bounds the resolvent of the full block matrix, not only R_A
+        A = [0.5 0.1; 0.0 0.2]
+        B = [0.3 -0.2 0.05; 0.1 0.4 0.0]
+        LK = [A B; zeros(3, 2) zeros(3, 3)]
+        nB = opnorm(B)
+        for z in (0.5 + 0.05im, 0.35 + 0.0im, -0.3 + 0.2im, 0.2 + 0.01im)
+            RA = opnorm(inv(z * I - A))
+            Nz = one_sided_resolvent_bound(RA, nB, abs(z))
+            @test opnorm(inv(z * I - LK)) <= Nz
+            @test RA < Nz                       # the block (zI - A)^{-1}B/z is not free
+        end
+        # far from the origin, N(z) tends to ‖R_A‖
+        @test one_sided_resolvent_bound(2.0, 1.0, 1e8) ≈ 2.0 rtol = 1e-12
+        @test one_sided_resolvent_bound(2.0, 1.0, 0.0) == Inf
     end
 
     @testset "certified_resolvent_bound" begin
@@ -190,32 +208,6 @@ using BallArithmetic
         if is_gap
             @test margin > 0
         end
-    end
-
-    @testset "deflation_truncation_error" begin
-        # Polynomial p(z) = z - 0.5 (deflating eigenvalue 0.5)
-        poly_coeffs = [-0.5, 1.0]
-        Ak_norm = 10.0
-        Lr_norm = 10.0
-        base_error = 0.01
-
-        deflation_error = GKWExperiments.InfiniteDimensionalLift.deflation_truncation_error(
-            poly_coeffs, Ak_norm, Lr_norm, base_error
-        )
-
-        # For degree 1 polynomial: bridge_const = |a_1| · 1 · C^0 = 1.0
-        # deflation_error = 0.01 * 1.0 = 0.01
-        @test deflation_error ≈ 0.01 atol=1e-12
-
-        # Higher degree polynomial
-        poly_coeffs2 = [1.0, -1.0, 0.5]  # 1 - z + 0.5z²
-        deflation_error2 = GKWExperiments.InfiniteDimensionalLift.deflation_truncation_error(
-            poly_coeffs2, Ak_norm, Lr_norm, base_error
-        )
-
-        # bridge_const = |a_1| · 1 · C^0 + |a_2| · 2 · C^1 = 1.0 + 0.5 * 2 * 10 = 11.0
-        expected = 0.01 * 11.0
-        @test deflation_error2 ≈ expected atol=1e-10
     end
 
 end

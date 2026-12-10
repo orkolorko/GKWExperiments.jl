@@ -38,7 +38,7 @@ end
     η = 0.25
     N = size(A, 1)
 
-    bound = bound_res_original(l2pseudo, η, norm_Z, norm_Z_inv, errF, errT, N)
+    bound = bound_res_original(l2pseudo, η, norm_Z, norm_Z_inv, errF, errT, N; zmax = 2.5)
 
     @test isa(bound, Real)
     @test bound > 0
