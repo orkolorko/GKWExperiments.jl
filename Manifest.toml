@@ -2,7 +2,7 @@
 
 julia_version = "1.12.7"
 manifest_format = "2.0"
-project_hash = "7e852349fbde0563a6b70949d95e82fb3bd37501"
+project_hash = "4a6944718d5f7ddb73c94e67e148b25d98800d42"
 
 [[deps.AbstractFFTs]]
 deps = ["LinearAlgebra"]
@@ -209,11 +209,9 @@ version = "1.18.8+1"
 
 [[deps.CertifiedPseudospectra]]
 deps = ["BallArithmetic", "JLD2", "LinearAlgebra", "Random", "SparseArrays"]
-git-tree-sha1 = "7dc98c3cbe1315247c22ba8249f020c2a522cede"
-repo-rev = "65092a6f3324f84d9b1b737c0c6da74a60ceb35c"
-repo-url = "https://github.com/JuliaBallArithmetic/CertifiedPseudospectra.jl.git"
+git-tree-sha1 = "478937638e93cc37ac88312b83dce371ce7ed58b"
 uuid = "63762aec-5db2-4bf6-a1b0-d46a1c2dd8e0"
-version = "0.1.0"
+version = "0.1.1"
 weakdeps = ["Distributed"]
 
     [deps.CertifiedPseudospectra.extensions]
