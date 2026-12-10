@@ -71,8 +71,12 @@ function up(x::Real, sig::Int; tex = true)
     mant = length(digits) > 1 ? digits[1] * "." * digits[2:end] : digits
     tex ? (e == 0 ? mant : "$mant\\times10^{$e}") : "$(mant)e$e"
 end
-approx(x::Real, sig::Int) = (s = @sprintf("%.*e", sig - 1, Float64(x)); m, e = split(s, 'e');
-    ei = parse(Int, e); ei == 0 ? m : "$m\\times10^{$ei}")
+function approx(x::Real, sig::Int)
+    s = @sprintf("%.*e", sig - 1, Float64(x))
+    m, e = split(s, 'e')
+    ei = parse(Int, e)
+    ei == 0 ? m : "$m\\times10^{$ei}"
+end
 function fixed_up(x::Real, sig::Int)                    # 0.06026382-style, rounded up
     s = up(x, sig; tex = false); m, e = split(s, 'e'); e = parse(Int, e)
     dgt = replace(m, "." => "")
