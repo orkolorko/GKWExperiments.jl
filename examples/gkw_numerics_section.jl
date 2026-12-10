@@ -50,7 +50,7 @@ K = parse(Int, tailf["K"]); bits = parse(Int, tailf["precision_bits"]); N = pars
 d = load_spectral_data(DEP; precision = 2048)
 
 # the depth and the frame defect: from the run directory (not in the deposit)
-logtxt = read(first(filter(f -> endswith(f, ".log") && occursin("gkw_spectrum", f),
+logtxt = read(first(filter(f -> startswith(basename(f), "gkw_spectrum.") && endswith(f, ".log"),
     readdir(RUNDIR; join = true))), String)
 ks = parse(Int, match(r"depth search: ks = (\d+)", logtxt).captures[1])
 cert = deserialize(joinpath(RUNDIR, "bulk", "cert_ks$ks.jls"))
