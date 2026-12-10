@@ -61,11 +61,14 @@ open(joinpath(DATA, "sup_eigenvalues.tex"), "w") do io
 end
 
 # ---------------------------------------------------------------------------- F_n by modes
-# F_n(x) = log2(1+x) + Σ_{2≤j≤J} c_{n,j} ∫_0^x v̂_j + E, c_{n,j} = λ̂_j^n ℓ̂_j(1), with
+# F_n(x) = log2(1+x) + Σ_{2≤j≤J} c_{n,j} ∫_0^x v̂_j + E, c_{n,j} the printed value of
+# λ̂_j^n ℓ̂_j(1), with
 # sup_{[0,1]} |E| ≤ (errors of the modes j ≥ 2 and the tail, expansion_error(d, n, 2))
 #                 + Σ_{j>J} √π (|λ̂_j| + r_j)^n (|ℓ̂_j(1)| + e_j)        (dropped modes)
+#                 + √π Σ_{j≤J} |λ̂_j^n ℓ̂_j(1) − c_{n,j}|                 (printing)
 # since ‖∫_0^x g‖_∞ ≤ √π ‖g‖_{H²(D_1)} and ‖P_j 1‖ ≤ |ℓ̂_j(1)| ‖v̂_j‖ + e_j, ‖v̂_j‖ = 1.
 const TARGET = big(10)^-30
+const SIG = 34                                      # digits of the printed coefficients
 sqrtpi_up = setrounding(() -> sqrt(big(π)), BigFloat, RoundUp)
 fn_rows = []
 for n in 1:10
@@ -75,11 +78,17 @@ for n in 1:10
         sum((sqrtpi_up * (abs(d.lambda[j]) + d.lambda_radius[j])^n *
              (abs(d.ell[j]) + d.P1_radius[j]) for j in (J + 1):N); init = big(0))
     end
-    J = findfirst(J -> base + dropped(J) <= TARGET, 1:N)
+    J = findfirst(J -> base + dropped(J) <= TARGET / 2, 1:N)
     J === nothing && (J = N)
-    E = setrounding(() -> base + dropped(J), BigFloat, RoundUp)
     c = [d.lambda[j]^n * d.ell[j] for j in 2:J]
-    push!(fn_rows, (; n, J, E, c, base))
+    # the coefficients are printed to SIG digits; the printed ones are those of the stated
+    # expansion, so their rounding enters E: √π Σ_j |c_j − printed_j| (‖∫_0^x v̂_j‖_∞ ≤ √π)
+    printed = [@sprintf("%.*e", SIG - 1, cj) for cj in c]
+    prt = setrounding(BigFloat, RoundUp) do
+        sqrtpi_up * sum((abs(c[i] - parse(BigFloat, printed[i])) for i in eachindex(c)); init = big(0))
+    end
+    E = setrounding(() -> base + dropped(J) + prt, BigFloat, RoundUp)
+    push!(fn_rows, (; n, J, E, c = printed, base))
 end
 open(joinpath(DATA, "sup_Fn.tex"), "w") do io
     stamp(io)
@@ -91,9 +100,9 @@ open(joinpath(DATA, "sup_Fn.tex"), "w") do io
     println(io, "\\bottomrule \\end{longtable}")
     for r in fn_rows
         println(io, "\\paragraph{\$n = $(r.n)\$.} \$J_{$(r.n)} = $(r.J)\$; the coefficients ",
-            "\$c_{$(r.n),j} = \\hat\\lambda_j^{$(r.n)}\\hat\\ell_j(\\mathbf 1)\$, rounded to 20 digits:")
+            "\$c_{$(r.n),j}\$, \$\\hat\\lambda_j^{$(r.n)}\\hat\\ell_j(\\mathbf 1)\$ rounded to $SIG digits (the rounding is included in \$E_{$(r.n)}\$):")
         println(io, "\\begin{center}\\small\\begin{tabular}{r l r l}")
-        cells = [(j + 1, @sprintf("%.19e", r.c[j])) for j in eachindex(r.c)]
+        cells = [(j + 1, r.c[j]) for j in eachindex(r.c)]
         for k in 1:2:length(cells)
             a = cells[k]; b = k + 1 <= length(cells) ? cells[k + 1] : nothing
             print(io, a[1], " & \$", tex_sci(a[2]), "\$")
@@ -101,8 +110,6 @@ open(joinpath(DATA, "sup_Fn.tex"), "w") do io
         end
         println(io, "\\end{tabular}\\end{center}")
     end
-    println(io, "% the rounding of the printed c_{n,j} to 20 digits is not in E_n: the bound is for")
-    println(io, "% the coefficients of the deposit, read at their own precision")
 end
 
 # ---------------------------------------------------------------------------- figures
