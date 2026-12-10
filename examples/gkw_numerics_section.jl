@@ -63,8 +63,8 @@ function up(x::Real, sig::Int; tex = true)
     x = big(x)
     x == 0 && return "0"
     e = floor(Int, log10(x))
-    m = setrounding(() -> ceil(x / big(10)^(e - sig + 1)), BigFloat, RoundUp)
-    if m >= big(10)^sig
+    m = setrounding(() -> ceil(x / BigFloat(10)^(e - sig + 1)), BigFloat, RoundUp)
+    if m >= BigFloat(10)^sig
         m /= 10; e += 1; m = ceil(m)
     end
     digits = string(BigInt(m))
