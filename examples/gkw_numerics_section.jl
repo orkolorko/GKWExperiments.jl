@@ -112,7 +112,7 @@ vals = Dict(
         "% and k_s, alpha from the run directory $RUNDIR"], "\n"))
 txt = read(TEMPLATE, String)
 for (k, v) in vals
-    txt = replace(txt, "{{$k}}" => v)
+    global txt = replace(txt, "{{$k}}" => v)
 end
 occursin(r"\{\{[A-Za-z_0-9]+\}\}", txt) && error("a placeholder is left: $(match(r"\{\{[A-Za-z_0-9]+\}\}", txt).match)")
 write(joinpath(OUT, "data", "numerical_results_subsections.tex"), txt)
