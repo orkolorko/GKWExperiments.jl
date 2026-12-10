@@ -126,6 +126,19 @@ for (g, js) in enumerate((1:5, 6:10, 11:15, 16:20))
     savefig(q, joinpath(IMG, "P1_$(first(js))_$(last(js)).pdf"))
 end
 
+# the H²(D_1) Riesz representers of the duals, u_j(x) = Σ_{k≤K} û_j((x−1)^k)(x−1)^k, truncated at
+# K (the part of the dual beyond K is not in the deposit), on [0.01, 1]: midpoints, not certified
+xd = range(0.01, 1; length = 400)
+for (g, js) in enumerate((1:5, 6:10, 11:15, 16:20))
+    p = plot(; xlabel = "x", ylabel = "normalised", legend = :outertopright, size = (800, 450))
+    for j in js
+        c = Float64.(d.U[:, j])
+        u = [evalpoly(x - 1, c) for x in xd]
+        plot!(p, xd, u ./ maximum(abs, u); label = "u_$j / max|u_$j|")
+    end
+    savefig(p, joinpath(IMG, "duals_$(first(js))_$(last(js)).pdf"))
+end
+
 # ---------------------------------------------------------------------------- worked examples
 open(joinpath(DATA, "sup_usage.tex"), "w") do io
     stamp(io)
