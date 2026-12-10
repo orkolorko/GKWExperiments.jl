@@ -87,7 +87,11 @@ lam = col("lambda_mid"); rlam = col("lambda_rad"); prad = col("proj_rad_L")
 alpha = col("alpha"); crad = col("circle_radius")
 jmax = argmax(rlam)
 rho = recv("R_exterior")
-C = setrounding(() -> tail_bound(d, 0) / rho, BigFloat, RoundUp)       # ‖R_N(n)‖ ≤ C ρ^{n+1}
+# ‖R_N(n)‖ ≤ C ρ^{n+1} in H²(D_1), C of prop:tail-one-space (GKWData.tail_constant; tail_bound
+# is √π times this, the bound on the integral in the supremum norm)
+C = setprecision(BigFloat, d.precision) do
+    GKWData.tail_constant(d, GKWData.density_data(d, nothing))
+end
 Fn(n, j) = up(recv("Fn_sup_err_n$(n)_j0$(j)"), 7)
 Fn_table = join(["\$$n\$ & \$$(Fn(n, 1))\$ & \$$(Fn(n, 2))\$\\\\" for n in (1, 2, 5, 10)], "\n")
 
@@ -118,17 +122,25 @@ occursin(r"\{\{[A-Za-z_0-9]+\}\}", txt) && error("a placeholder is left: $(match
 write(joinpath(OUT, "data", "numerical_results_subsections.tex"), txt)
 
 # ---------------------------------------------------------------------------- figures
-xs = range(0, 1; length = 401)
+# F_n^{(j0)} at x = i/128 from the deposit (gkw_Fn_values.tsv, enclosures written by the run)
+fv = rows(joinpath(DEP, "gkw_Fn_values.tsv"))[2:end]
+Fval(n, j0) = begin
+    sel = [r for r in fv if r[1] == string(n) && r[2] == string(j0)]
+    sort!(sel; by = r -> parse(Float64, r[3]))
+    ([parse(Float64, r[3]) for r in sel], [Float64(parse(BigFloat, r[4])) for r in sel])
+end
 panels = map(2:6) do j0
     p = plot(; title = "j0 = $j0", legend = j0 == 2 ? :topright : false, xlabel = "x")
     for (n, c) in ((1, :blue), (2, :red), (5, :green))
-        plot!(p, xs, [Float64(partial_distribution(d, n, x, j0).mid) for x in xs]; color = c, label = "n = $n")
+        x, y = Fval(n, j0)
+        plot!(p, x, y; color = c, label = "n = $n")
     end
     vline!(p, [1 / k for k in 2:10]; color = :gray, linestyle = :dot, label = false)
     p
 end
 savefig(plot(panels...; layout = (3, 2), size = (900, 900)), joinpath(OUT, "images", "integrated_spectral_progressive.pdf"))
 
+xs = range(0, 1; length = 129)
 vtab = Dict(j => [Float64(eigenfunction(d, j, x).mid) for x in xs] for j in 1:N)
 S(n) = sum(Float64(d.lambda[j])^n * Float64(d.ell[j]) .* vtab[j] for j in 1:N)
 p = plot(; xlabel = "x", ylabel = "S_N(n, x)", legend = :topright)

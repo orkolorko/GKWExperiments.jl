@@ -18,9 +18,9 @@ All the results below come from a single run at $K={{K}}$, so that $A_K$ is a
 ${{Kp1}}\times{{Kp1}}$ matrix, assembled in ball arithmetic with ${{bits}}$-bit midpoints.
 The two infinite-dimensional inputs are
 \[
-\varepsilon_{ {{K}} }=C_2\,(2/3)^{ {{Kp1}} }\le{{eps_K}},
+\varepsilon_{{{K}}}=C_2\,(2/3)^{{{Kp1}}}\le{{eps_K}},
 \qquad
-\beta_{ {{K}} }\le {{beta_K}},
+\beta_{{{K}}}\le {{beta_K}},
 \]
 the bounds on $\|L-\Pi_KL\|$ (Theorem~\ref{thm:one-sided-approxs}) and on
 $\|\Pi_KL(I-\Pi_K)\|$ (Lemma~\ref{lem:B-bound}).
@@ -66,7 +66,7 @@ the condition of Proposition~\ref{prop:matrix-to-operator},
 \label{eq:small-gain}
 \alpha_j:=\varepsilon_K\,\mathcal N_{\Gamma_j}<1,
 \end{equation}
-holds, with $\beta=\beta_{ {{K}} }$ and $\max_j\alpha_j\le{{alpha_max}}$.
+holds, with $\beta=\beta_{{{K}}}$ and $\max_j\alpha_j\le{{alpha_max}}$.
 The same condition holds on $|z|=\rho$.
 By Proposition~\ref{prop:matrix-to-operator}:
 
@@ -116,12 +116,12 @@ error: over the ${{N}}$ eigenvalues
 r^{\lambda}_j\ \le\ {{rlam_max}},
 \]
 the largest radius being that of $j={{rlam_argmax}}$; the radius of the last eigenvalue is
-$r^\lambda_{ {{N}} }\le{{rlam_last}}$, with
-$\lambda_{ {{N}} }\approx{{lam_last}}$.
+$r^\lambda_{{{N}}}\le{{rlam_last}}$, with
+$\lambda_{{{N}}}\approx{{lam_last}}$.
 In particular $|\lambda_2-\tilde\lambda_2|<10^{-175}$ for the $\tilde\lambda_2$ of
 Theorem~\ref{thm:main-gkw}, which is the centre $\hat\lambda_2$ truncated to $175$ decimal
 places.
-The projector errors are $e_1\le{{e_first}}$ and $e_{ {{N}} }\le{{e_last}}$.
+The projector errors are $e_1\le{{e_first}}$ and $e_{{{N}}}\le{{e_last}}$.
 The eigenvalues are real (Remark~\ref{rem:real-eigenvalues}), and the deposit gives the
 real part of $\hat\lambda_j$ with the radius $r^\lambda_j$.
 
@@ -171,7 +171,7 @@ $\varepsilon_K\sum_{j}\|P_j\mathbf 1\|/|\lambda_j|$, with $\|P_j\mathbf 1\|$ and
 $|\lambda_j|$ taken from \eqref{eq:eval-radius}.
 The result is
 \[
-\|R_{ {{N}} }(n)\|\ \le\ {{tail_prefactor}}\cdot\bigl({{rho_short}}\bigr)^{n+1},
+\|R_{{{N}}}(n)\|\ \le\ {{tail_prefactor}}\cdot\bigl({{rho_short}}\bigr)^{n+1},
 \]
 the bound of Theorem~\ref{thm:main-gkw}.
 
@@ -205,7 +205,7 @@ for $j_0=1$ and $j_0=2$. It is certified for $n\le10$ and for $n=15,20,30,50$, a
 $j_0\le6$; it does not increase with $j_0$. The values
 of $F_n^{(j_0)}$ at the points $x=i/128$, $0\le i\le128$, with radii that include
 \eqref{eq:Fn-error}, are in the deposit.
-For $n\le5$ the error is that of the tail, $\sqrt\pi\,\|R_{ {{N}} }(n)\|$, and is the same for
+For $n\le5$ the error is that of the tail, $\sqrt\pi\,\|R_{{{N}}}(n)\|$, and is the same for
 $j_0=1$ and $j_0=2$ to the digits shown. At $n=10$ the tail
 is at most ${{tail_n10}}$ and the error is that of the computed projectors, dominated
 by $\sqrt\pi\,e_1$ when the first mode is included.
@@ -250,7 +250,7 @@ $G_n$ converges to $\log_2(1+x)$, and
 The dominant term is $\lambda_2^n\,\ell_2(\mathbf{1})\,\int_0^x v_2$,
 which decays at rate $|\lambda_2|^n \approx 0.3037^n$, the
 Wirsing constant; the expansion gives every further term down to
-$\lambda_{ {{N}} }^n$, and $G_n$ itself with the errors of Table~\ref{tab:Fn-error}.
+$\lambda_{{{N}}}^n$, and $G_n$ itself with the errors of Table~\ref{tab:Fn-error}.
 Figure~\ref{fig:spectral-convergence} illustrates the convergence of the density:
 the spectral approximant $S_N(n,x)$ rapidly approaches
 the invariant density $\ell_1(\mathbf{1})\,v_1(x)$, with the spectral
