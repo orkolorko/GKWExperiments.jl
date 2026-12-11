@@ -42,6 +42,14 @@ first_comment(f, prefix) = first(l for l in eachline(f) if startswith(l, prefix)
 const CONT_COMMIT = split(first_comment(data("gkw_spectral_data.gkw_spectrum.continue.$HOST.tsv"),
     "# GKWExperiments "))[3][1:7]
 const CONT_LOG = joinpath(RUN, "stdout.continue.$CONT_COMMIT.$HOST.log")
+# the second run of the deposit, which certified every circle again recording each sample and arc
+# (commit f58df81, 2026-12-09); when the last continue run is a later one, it loaded every stage
+# from the cache of the second and wrote the records again, and it enters the deposit as a third run
+const RUN2_COMMIT = "f58df81"
+const RUN2_LOG = joinpath(RUN, "stdout.continue.$RUN2_COMMIT.$HOST.log")
+const RUN2_ENV = data("gkw_spectrum.summary.continue.$HOST.20261209T230253.Manifest.toml")
+const THIRD = CONT_COMMIT != RUN2_COMMIT
+const LAST = THIRD ? "third" : "second"
 
 # (name in the deposit, local file, what it holds)
 const FILES = [
@@ -62,16 +70,19 @@ const FILES = [
     ("gkw_circle_arcs.tsv", data("gkw_circle_arcs.gkw_spectrum.continue.$HOST.tsv"),
         "every arc tested on every certified circle"),
     ("gkw_spectrum_summary.tsv", data("gkw_spectrum.summary.continue.$HOST.tsv"),
-        "the summary record of the second run (CertifiedRecords)"),
-    ("gkw_spectrum_run2.Manifest.toml", ENVFILE,
-        "the Julia environment of the second run"),
+        "the summary record of the $LAST run (CertifiedRecords)"),
     ("gkw_spectrum_run1.Manifest.toml", SCRATCH_ENV,
         "the Julia environment of the first run"),
+    ("gkw_spectrum_run2.Manifest.toml", THIRD ? RUN2_ENV : ENVFILE,
+        "the Julia environment of the second run"),
     ("gkw_certification_log_run1.txt", SCRATCH_LOG,
         "output of the first run"),
-    ("gkw_certification_log_run2.txt", CONT_LOG,
+    ("gkw_certification_log_run2.txt", RUN2_LOG,
         "output of the second run"),
 ]
+THIRD && append!(FILES, [
+    ("gkw_spectrum_run3.Manifest.toml", ENVFILE, "the Julia environment of the third run"),
+    ("gkw_certification_log_run3.txt", CONT_LOG, "output of the third run")])
 
 # the first lines of a run log (driver, commit, threads, parameters) and its wall clock
 function run_lines(f)
@@ -100,14 +111,18 @@ end
 println(readme, "\n`MANIFEST.sha256` gives the SHA-256 of every file above; `sha256sum -c MANIFEST.sha256` ",
     "checks them in the directory that holds them.")
 println(readme, "\n## The runs\n")
-println(readme, "Both runs are of `examples/gkw_spectrum.jl` of GKWExperiments.jl, and both ",
-    "headers say `mode = continue`. The first loaded the assembled matrix, saved before it, and ",
+println(readme, THIRD ? "The three runs are" : "Both runs are",
+    " of `examples/gkw_spectrum.jl` of GKWExperiments.jl, and every header says `mode = continue`. The first loaded the assembled matrix, saved before it, and ",
     "computed every other stage, saving each: the Ritz values, the discs, the eigenvectors and the ",
     "duals, which it wrote. The second loaded those stages, certified every circle again recording ",
     "each sample and arc, certified the eigenpairs again from the same vectors (their midpoints ",
-    "agree entry by entry with the first run's) and wrote the other files. The first lines of ",
-    "their logs and their wall clocks:\n")
-for (label, f) in (("First run", SCRATCH_LOG), ("Second run", CONT_LOG))
+    "agree entry by entry with the first run's) and wrote the other files.",
+    THIRD ? " The third loaded every stage from the cache of the second and wrote the records " *
+        "again, the summary adding the depth `ks`, `dimQ` and the frame defect `alpha_frame`; " *
+        "the files it shares with the second run differ from the second run's only in their " *
+        "comment lines." : "", " The first lines of their logs and their wall clocks:\n")
+for (label, f) in (("First run", SCRATCH_LOG), ("Second run", RUN2_LOG),
+                   (THIRD ? [("Third run", CONT_LOG)] : [])...)
     println(readme, "$label:\n\n```")
     foreach(l -> println(readme, l), run_lines(f))
     println(readme, "```\n")
