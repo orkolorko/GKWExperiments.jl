@@ -5,9 +5,9 @@
 #
 # deposit_dir: the files of schema gkw-certified/2 and the summary record (default
 #   ~/ResearchData/GKW_Data/dataverse_HKM3Y2.v2);
-# run_dir: the run directory of examples/gkw_spectrum.jl, for the two numbers the deposit does
-#   not hold, the depth k_s and the frame defect α ≥ ‖I − Q*Q‖ of the split certificate
-#   (default ~/ResearchData/GKW_Data/gkw_spectrum.K2048.N100.<host>).
+# run_dir: the run directory of examples/gkw_spectrum.jl, read only when the summary record
+#   predates the rows ks, dimQ and alpha_frame (the depth k_s, dim Q and the frame defect
+#   α ≥ ‖I − Q*Q‖ of the split certificate) (default ~/ResearchData/GKW_Data/gkw_spectrum.K2048.N100.<host>).
 # Output: ~/ResearchData/GKW_Data/gkw_numerics_section.<host>/, data/numerical_results_subsections.tex
 # and images/{integrated_spectral_progressive,spectral_convergence,eigenfunctions_1_6}.pdf, copied
 # into the paper by GKW1/numerics/refresh.sh.
@@ -49,13 +49,19 @@ getint(key) = parse(Int, split(first(filter(l -> occursin("$key = ", l), hdr)), 
 K = parse(Int, tailf["K"]); bits = parse(Int, tailf["precision_bits"]); N = parse(Int, tailf["N"])
 d = load_spectral_data(DEP; precision = 2048)
 
-# the depth and the frame defect: from the run directory (not in the deposit)
-logtxt = read(first(filter(f -> startswith(basename(f), "gkw_spectrum.") && endswith(f, ".log"),
-    readdir(RUNDIR; join = true))), String)
-ks = parse(Int, match(r"depth search: ks = (\d+)", logtxt).captures[1])
-cert = deserialize(joinpath(RUNDIR, "bulk", "cert_ks$ks.jls"))
-alpha_frame = big(cert.sc.α)            # Float64 upper bound held by the certificate
-dimQ = cert.sc.k
+# the depth k_s, dim Q and the frame defect α: from the summary record; records written before
+# they were added there (commit of 2026-12-11) are read from the run directory instead
+if haskey(rec, "ks")
+    ks = parse(Int, rec["ks"][2]); dimQ = parse(Int, rec["dimQ"][2])
+    alpha_frame = recv("alpha_frame")
+else
+    logtxt = read(first(filter(f -> startswith(basename(f), "gkw_spectrum.") && endswith(f, ".log"),
+        readdir(RUNDIR; join = true))), String)
+    ks = parse(Int, match(r"depth search: ks = (\d+)", logtxt).captures[1])
+    cert = deserialize(joinpath(RUNDIR, "bulk", "cert_ks$ks.jls"))
+    alpha_frame = big(cert.sc.α)            # Float64 upper bound held by the certificate
+    dimQ = cert.sc.k
+end
 
 # ---------------------------------------------------------------------------- formatting
 # x ≥ 0 printed with `sig` significant digits, rounded up: "m\times10^{e}"

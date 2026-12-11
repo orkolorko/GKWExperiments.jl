@@ -435,7 +435,9 @@ push!(rows, summary_row("K_red", "exact", K_RED), summary_row("eps_K_red", "uppe
     summary_row("gamma1", "upper", sc.γ1), summary_row("gamma2", "upper", sc.γ2),
     summary_row("R_exterior", "exact", Rext), summary_row("count_outside_R", "count", cnt_ext),
     summary_row("M_tail", "upper", tail.M_tail),
-    summary_row("M_A", "upper", M_A), summary_row("Q1_norm", "upper", Q1))
+    summary_row("M_A", "upper", M_A), summary_row("Q1_norm", "upper", Q1),
+    summary_row("ks", "exact", KS), summary_row("dimQ", "exact", sc.k),
+    summary_row("alpha_frame", "upper", sc.α))
 for n in NS, j0 in (1, 2)
     e = FNERR[(n, j0)]
     push!(rows, summary_row("Fn_sup_err_n$(n)_j0$(j0)", "upper",
