@@ -3,7 +3,7 @@
 #
 #   julia +1.12 --project=. -t 16 examples/gkw_supplement.jl [deposit_dir]
 #
-# deposit_dir defaults to ~/ResearchData/GKW_Data/dataverse_HKM3Y2.v2 (the files of the
+# deposit_dir defaults to ~/ResearchData/GKW_Data/dataverse_HKM3Y2.v3 (the files of the
 # Dataverse version). Output: ~/ResearchData/GKW_Data/gkw_supplement.<host>/, with data/ (the
 # LaTeX fragments sup_*.tex) and images/ (the figures), copied into the paper by
 # GKW1/supplement/refresh.sh.
@@ -20,7 +20,7 @@ gr()
 
 const SCRIPT = splitext(basename(@__FILE__))[1]
 const HOST = gethostname()
-const SRC = get(ARGS, 1, joinpath(homedir(), "ResearchData", "GKW_Data", "dataverse_HKM3Y2.v2"))
+const SRC = get(ARGS, 1, joinpath(homedir(), "ResearchData", "GKW_Data", "dataverse_HKM3Y2.v3"))
 const OUT = joinpath(homedir(), "ResearchData", "GKW_Data", "$SCRIPT.$HOST")
 const DATA = joinpath(OUT, "data"); const IMG = joinpath(OUT, "images")
 mkpath(DATA); mkpath(IMG)

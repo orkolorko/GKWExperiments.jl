@@ -4,7 +4,7 @@
 #   julia +1.12 --project=. -t 16 examples/gkw_numerics_section.jl [deposit_dir] [run_dir]
 #
 # deposit_dir: the files of schema gkw-certified/2 and the summary record (default
-#   ~/ResearchData/GKW_Data/dataverse_HKM3Y2.v2);
+#   ~/ResearchData/GKW_Data/dataverse_HKM3Y2.v3);
 # run_dir: the run directory of examples/gkw_spectrum.jl, read only when the summary record
 #   predates the rows ks, dimQ and alpha_frame (the depth k_s, dim Q and the frame defect
 #   α ≥ ‖I − Q*Q‖ of the split certificate) (default ~/ResearchData/GKW_Data/gkw_spectrum.K2048.N100.<host>).
@@ -24,7 +24,7 @@ gr()
 
 const SCRIPT = splitext(basename(@__FILE__))[1]
 const HOST = gethostname()
-const DEP = get(ARGS, 1, joinpath(homedir(), "ResearchData", "GKW_Data", "dataverse_HKM3Y2.v2"))
+const DEP = get(ARGS, 1, joinpath(homedir(), "ResearchData", "GKW_Data", "dataverse_HKM3Y2.v3"))
 const RUNDIR = get(ARGS, 2, joinpath(homedir(), "ResearchData", "GKW_Data", "gkw_spectrum.K2048.N100.$HOST"))
 const OUT = joinpath(homedir(), "ResearchData", "GKW_Data", "$SCRIPT.$HOST")
 const TEMPLATE = joinpath(@__DIR__, "templates", "numerical_results_subsections.tex")
@@ -119,7 +119,7 @@ vals = Dict(
     "tail_n10" => up(tail_bound(d, 10), 2), "Fn_table" => Fn_table,
     "provenance" => join(["% GKWExperiments $COMMIT$(DIRTY ? " (dirty)" : ""), on $HOST, $(now())",
         "% from the deposit $DEP: " * strip(first(filter(l -> occursin("GKWExperiments", l), hdr)), ['#', ' ']),
-        "% and k_s, alpha from the run directory $RUNDIR"], "\n"))
+        haskey(rec, "ks") ? "% k_s, dim Q and alpha from its summary record" : "% and k_s, dim Q, alpha from the run directory $RUNDIR"], "\n"))
 txt = read(TEMPLATE, String)
 for (k, v) in vals
     global txt = replace(txt, "{{$k}}" => v)
