@@ -2,7 +2,7 @@
 
 julia_version = "1.12.7"
 manifest_format = "2.0"
-project_hash = "4a6944718d5f7ddb73c94e67e148b25d98800d42"
+project_hash = "faca0bf6f53ffa01215e36c288ee700586d28f2e"
 
 [[deps.AbstractFFTs]]
 deps = ["LinearAlgebra"]
@@ -130,9 +130,9 @@ version = "0.4.8"
 
 [[deps.BallArithmetic]]
 deps = ["Combinatorics", "GenericLinearAlgebra", "GenericSchur", "LinearAlgebra", "MacroTools", "MatrixEquations", "OpenBLASConsistentFPCSR_jll", "RoundingEmulator", "SetRounding"]
-git-tree-sha1 = "f8a3a72f91021a111e4de1eafdd60fbbb969bd0c"
+git-tree-sha1 = "ece1265c673ab4273d48272f7d169d7ec85e9bfb"
 uuid = "77e4f72b-b5a4-4fb0-ac2a-dcc32095a072"
-version = "0.4.1"
+version = "0.4.2"
 
     [deps.BallArithmetic.extensions]
     ArbNumericsExt = "ArbNumerics"

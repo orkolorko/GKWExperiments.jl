@@ -23,7 +23,7 @@ CertifiedRecords = {rev = "ba3e55d", url = "https://github.com/orkolorko/Certifi
 
 [compat]
 ArbNumerics = "1.6.3"
-BallArithmetic = "0.4"
+BallArithmetic = "0.4.2"
 CairoMakie = "0.15.6"
 CertifiedPseudospectra = "0.1.1"
 CertifiedRecords = "0.0.1"

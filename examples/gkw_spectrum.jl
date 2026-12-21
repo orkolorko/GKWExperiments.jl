@@ -3,14 +3,15 @@
 #   julia +1.12 --project=. -t 64 examples/gkw_spectrum.jl [mode]
 #
 # mode: `scratch` (default) computes every stage; `continue` reuses the stages already saved in the
-# run directory and computes the rest; `recertify` keeps the saved frame and Schur pair (the
+# run directory and computes the rest; `recertify` keeps the saved Ritz pairs and frames (the
 # floating-point choices) and recomputes every certified quantity from them.
 #
 # Stages (package functions, see their docstrings):
 #   1. reduction at K_RED: assemble_gkw_ball; R between the NEIG-th and the next Ritz value of a
 #      BigFloat Arnoldi on the midpoint; the search for k_s of sec:depth (depth_search), each trial
 #      a BigFloat two_sided_frame on the midpoint (CertifiedPseudospectra), far_block_bound (one
-#      rigorous SVD), certify_split with the Schur count of the compression, and count_exterior
+#      rigorous SVD), certify_split with the inclusions of the eigenvalues of the compression by
+#      verifyeigall (Rump 2022, Theorem 2.2; BallArithmetic >= 0.4.2), and count_exterior
 #      on |z| = R;
 #   2. isolation: NEIG eigenvalues outside |z| = R (from the search), then for each one a disc
 #      with a BigFloat centre holding exactly one eigenvalue of A_K, and the bridge to L
@@ -32,7 +33,8 @@
 # are kept; the eigenvector and dual deposits are not written again when those of the run from
 # scratch are present.
 #
-# Output: ~/ResearchData/GKW_Data/<script>.K<K_RED>.N<NEIG>.<host>/, with data/, a README and the log.
+# Output: ~/ResearchData/GKW_Data/<script>.K<K_RED>.N<NEIG>.<host>/, with data/, a README and the log;
+# GKW_RUN_TAG = tag makes it <script>.K<K_RED>.N<NEIG>.<tag>.<host>/, cache included.
 
 using GKWExperiments, ArbNumerics, BallArithmetic, CertifiedPseudospectra, CertifiedRecords
 using LinearAlgebra, GenericLinearAlgebra, GenericSchur, Printf, Serialization, Dates, Distributed
@@ -55,7 +57,10 @@ const HOST = gethostname()
 # empty (default) evaluates them on the local threads
 const WORKERS = String.(split(get(ENV, "GKW_WORKERS", "")))
 # one directory per (K, NEIG): the stages after the assembly depend on NEIG through R
-const RUN = joinpath(homedir(), "ResearchData", "GKW_Data", "$SCRIPT.K$K_RED.N$NEIG.$HOST")
+# (and per GKW_RUN_TAG, empty by default)
+const RUN_TAG = get(ENV, "GKW_RUN_TAG", "")
+const RUN = joinpath(homedir(), "ResearchData", "GKW_Data",
+    "$SCRIPT.K$K_RED.N$NEIG" * (isempty(RUN_TAG) ? "" : ".$RUN_TAG") * ".$HOST")
 const CACHE = joinpath(RUN, "bulk")
 mkpath(joinpath(RUN, "data")); mkpath(CACHE)
 
@@ -66,7 +71,8 @@ const TAG = MODE === :scratch ? "" : ".$MODE"   # in the names of the files this
 # the commit the run starts from; the data files are written hours later, when HEAD may have moved
 const COMMIT = readchomp(`git -C $(pkgdir(GKWExperiments)) rev-parse HEAD`)
 header = run_header(GKWExperiments, "examples/$SCRIPT.jl"; mode = MODE, K_RED, BITS_RED,
-    ASM_EXTRA, NEIG, LEIG, N_SPLIT, WORKERS = join(WORKERS, " "))
+    ASM_EXTRA, NEIG, LEIG, N_SPLIT, WORKERS = join(WORKERS, " "),
+    RUN_TAG)
 say(header)
 
 if isempty(WORKERS)
@@ -170,9 +176,9 @@ function trial(ks)
     gbar, abar = cached(() -> far_block_bound(Ab, Q), "far_ks$ks")
     c = cached("cert_ks$ks") do
         gbar < R_EXT || return (; gbar, abar, sc = nothing, count = -1, ok = false, chk = nothing)
-        # the counts from the diagonal of a Schur pair of the compression (SchurCount), carried to
-        # A_K by the SVD floor on each circle
-        sc = certify_split(LinOp(Ab), Q; far_bound = (gbar, abar), compression = :schur)
+        # the counts from the discs of verifyeigall (Rump 2022, Theorem 2.2) for the eigenvalues of
+        # the compression, carried to A_K by the SVD floor on each circle
+        sc = certify_split(LinOp(Ab), Q; far_bound = (gbar, abar), compression = :full)
         t = CircleTrace()
         count, ok, chk = count_exterior(sc, R_EXT; trace = t, circle_kw(sc)...)
         EXT_TRACE[ks] = t
