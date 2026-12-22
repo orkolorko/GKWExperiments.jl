@@ -47,8 +47,14 @@ The search stops at $k_s={{ks}}$: {{frame_sentence}}, $k={{dimQ}}$, and
 The frame is invariant up to $\gamma_2$, and the complementary block has norm below
 $\rho$: the reduction replaces the ${{Kp1}}\times{{Kp1}}$ matrix by a ${{dimQ}}\times{{dimQ}}$ one.
 The hypothesis of Proposition~\ref{prop:reverse-ritz-count} is then certified on the
-whole circle $|z|=\rho$ (Remark~\ref{rem:circle-cover}), and the compression has exactly
-${{N}}$ eigenvalues of modulus larger than $\rho$. Hence $A_K$ has exactly ${{N}}$ eigenvalues
+whole circle $|z|=\rho$ (Remark~\ref{rem:circle-cover}), in the form
+\eqref{eq:two-block-defect}, and the compression has exactly
+${{N}}$ eigenvalues of modulus larger than $\rho$: the inclusion of
+Rump~\cite[Theorem~2.2]{Rump2022} for the midpoint of $Q^*AQ$ consists of ${{rump_ndiscs}}$ pairwise
+disjoint discs, each with one eigenvalue and of radius at most ${{rump_rmax}}$, all
+outside the circle, and the bound $\eta_\alpha+\varrho$ of
+Section~\ref{subsec:frame-defect} is at most ${{etaG}}$, while
+$\sigma_{11}\ge{{sigma11_lo}}$ on the circle (Lemma~\ref{lem:count-compression}). Hence $A_K$ has exactly ${{N}}$ eigenvalues
 in $\{|z|>\rho\}$, and
 \begin{equation}\label{eq:M-A}
 M_A:=\sup_{|z|=\rho}\|(zI-A_K)^{-1}\|\ \le\ {{M_A}}.
@@ -60,7 +66,8 @@ decreasing modulus, and
 $r_j:=0.45\,\min\{\min_{i\ne j}|c_j-c_i|,\ |c_j|-\rho\}$.
 The discs $D_j:=D(c_j,r_j)$ are pairwise disjoint and contained in $\{|z|>\rho\}$.
 For each $j$, Proposition~\ref{prop:reverse-ritz-count} is certified on
-$\Gamma_j:=\partial D_j$, with exactly one eigenvalue of the compression inside, and
+$\Gamma_j:=\partial D_j$, with exactly one eigenvalue of the compression inside
+(Lemma~\ref{lem:count-compression}, in the same way), and
 the condition of Proposition~\ref{prop:matrix-to-operator},
 \begin{equation}
 \label{eq:small-gain}
@@ -118,15 +125,13 @@ r^{\lambda}_j\ \le\ {{rlam_max}},
 the largest radius being that of $j={{rlam_argmax}}$; the radius of the last eigenvalue is
 $r^\lambda_{{{N}}}\le{{rlam_last}}$, with
 $\lambda_{{{N}}}\approx{{lam_last}}$.
-In particular $|\lambda_2-\tilde\lambda_2|<10^{-175}$ for the $\tilde\lambda_2$ of
-Theorem~\ref{thm:main-gkw}, which is the centre $\hat\lambda_2$ truncated to $175$ decimal
-places.
+In particular $|\lambda_2-\tilde\lambda_2|<10^{-{{ndec}}}$ for the $\tilde\lambda_2$ of
+Theorem~\ref{thm:main-gkw}, which is the centre $\hat\lambda_2$ truncated to ${{ndec}}$ decimal
+places: the truncation error is at most ${{trunc_err}}$ and
+$r^\lambda_2\le{{rlam_2}}$.
 The projector errors are $e_1\le{{e_first}}$ and $e_{{{N}}}\le{{e_last}}$.
 The eigenvalues are real (Remark~\ref{rem:real-eigenvalues}), and the deposit gives the
 real part of $\hat\lambda_j$ with the radius $r^\lambda_j$.
-
-Lemma~\ref{lem:proj-controls-eval} is not used for the eigenvalues: it would give a
-radius of the order of $e_j$.
 
 We normalize the eigenfunctions by $\|v_j\|=1$ and $v_j(1)>0$, and write
 $P_j=v_j\otimes\ell_j$, so that $P_j\mathbf 1=\ell_j(\mathbf 1)\,v_j$.
@@ -209,6 +214,40 @@ For $n\le5$ the error is that of the tail, $\sqrt\pi\,\|R_{{{N}}}(n)\|$, and is 
 $j_0=1$ and $j_0=2$ to the digits shown. At $n=10$ the tail
 is at most ${{tail_n10}}$ and the error is that of the computed projectors, dominated
 by $\sqrt\pi\,e_1$ when the first mode is included.
+
+The bound \eqref{eq:Fn-error} holds for every $n$, and for $j_0=2$ it has a closed form.
+
+\begin{proposition}\label{prop:Fn-all-n}
+Let $\theta:=|\hat\lambda_2|+r^\lambda_2$ and, for $n_0\ge1$,
+\[
+E_{n_0}:=\sqrt\pi\sum_{j=2}^{N}\Bigl(\frac{|\hat\lambda_j|+r^\lambda_j}{\theta}\Bigr)^{n_0-1}
+\Bigl[r^\lambda_j\bigl(\|\widehat P_j\mathbf 1\|+e_j\bigr)+\frac{|\hat\lambda_j|\,e_j}{n_0}\Bigr].
+\]
+If $|\hat\lambda_j|+r^\lambda_j\le\theta$ for $2\le j\le N$, then for every $n\ge n_0$
+\begin{equation}\label{eq:Fn-all-n}
+\sup_{x\in[0,1]}\bigl|G_n(x)-\log_2(1+x)-F_n^{(2)}(x)\bigr|
+\ \le\ \sqrt\pi\,\|R_N(n)\|+E_{n_0}\,n\,\theta^{\,n-1}.
+\end{equation}
+\end{proposition}
+
+\begin{proof}
+In \eqref{eq:Fn-error} with $j_0=2$, the mean value theorem gives
+$(|\hat\lambda_j|+r^\lambda_j)^n-|\hat\lambda_j|^n\le n\,r^\lambda_j(|\hat\lambda_j|+r^\lambda_j)^{n-1}$,
+so the $j$th term of the sum is at most
+$n\,(|\hat\lambda_j|+r^\lambda_j)^{n-1}\bigl[r^\lambda_j\|P_j\mathbf 1\|+|\hat\lambda_j|e_j/n\bigr]$.
+For $n\ge n_0$, $(|\hat\lambda_j|+r^\lambda_j)^{n-1}\le\theta^{\,n-1}
+\bigl((|\hat\lambda_j|+r^\lambda_j)/\theta\bigr)^{n_0-1}$ and $1/n\le1/n_0$.
+\end{proof}
+
+For the run, $\theta\le{{theta}}$, $E_1\le{{E_1}}$ and
+$E_{{{n0}}}\le{{E_n0}}$, evaluated from the deposit with upward rounding, and
+$\sqrt\pi\,\|R_{{{N}}}(n)\|\le{{tail_coef}}\,\rho^{\,n-1}$; this is
+\eqref{eq:main-Fn}.
+The constant $E_1$ is that of the last modes, whose projector errors are the largest; their
+contribution decays like $|\lambda_{{{N}}}|^n$, and from $n={{n0}}$ on the bound is that of the
+second mode.
+Since the first mode is known exactly, $\lambda_1=1$ and
+$P_1\mathbf 1=1/(\ln2\,(1+x))$, it contributes no error to \eqref{eq:Fn-all-n}.
 
 \begin{table}[htbp!]
 \centering
